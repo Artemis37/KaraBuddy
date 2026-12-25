@@ -14,18 +14,35 @@ let current = null; // the open song
 let shift = 0;
 let request = 0; // goes up with every new choice, so older ones stop waiting
 
+const NO_ANSWER = 'KaraBuddy is not running. Start it again, then reload this page.';
 async function api(method, url, body) {
-  const raw = body instanceof Blob;
   let res;
   try {
-    res = await fetch(url, { method, body: raw || !body ? body : JSON.stringify(body) });
+    res = await fetch(url, { method, body: body && JSON.stringify(body) });
   } catch {
-    throw new Error('KaraBuddy is not running. Start it again, then reload this page.');
+    throw new Error(NO_ANSWER);
   }
   if (res.status === 401) location.assign('/login');
   const value = await res.json();
   if (!res.ok) throw new Error(value.error);
   return value;
+}
+
+/** Send a file. Only XMLHttpRequest can tell how much of it has gone out. */
+function sendFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const r = new XMLHttpRequest();
+    r.open('POST', `/api/songs?name=${encodeURIComponent(file.name)}`);
+    r.responseType = 'json';
+    r.upload.onprogress = (e) => e.total && onProgress(e.loaded / e.total);
+    r.onerror = () => reject(new Error(NO_ANSWER));
+    r.onload = () => {
+      if (r.status === 401) location.assign('/login');
+      if (r.status < 400 && r.response) resolve(r.response);
+      else reject(new Error(r.response?.error ?? 'The file could not be sent. Try again.'));
+    };
+    r.send(file);
+  });
 }
 
 function show(el, message) {
@@ -46,6 +63,7 @@ async function refresh() {
       if (waitingFor && songs.find((s) => s.id === waitingFor)?.status === 'ready') open(waitingFor);
     } while (songs.some((s) => s.status === 'working') && (await sleep(500), true));
   } catch (e) {
+    if (!songs.length) $('no-songs').textContent = '';
     show($('add-error'), e.message);
   } finally {
     polling = false;
@@ -54,7 +72,28 @@ async function refresh() {
 
 let waitingFor = null; // opens by itself once ready
 
+const noteOf = (s) => (s.status === 'ready' ? `${keyName(s.key.tonic, s.key.mode)}, ${clock(s.duration)}`
+  : s.status === 'failed' ? `${s.error} Click to remove.`
+  : `${s.stage}… ${s.progress ? `${Math.round(s.progress * 100)}%` : ''}`);
+function setBar(bar, progress) {
+  if (progress) bar.value = progress;
+  else bar.removeAttribute('value'); // starting up: moving bar, no number
+}
+
+let drawn = ''; // what the list shows now, apart from progress
 function drawList() {
+  const now = JSON.stringify([current?.id, songs.map(({ progress, stage, ...s }) => s)]);
+  if (now === drawn) {
+    songs.forEach((s, i) => {
+      if (s.status !== 'working') return;
+      const li = $('songs').children[i];
+      li.querySelector('small').textContent = noteOf(s);
+      setBar(li.querySelector('progress'), s.progress);
+    });
+    return;
+  }
+  drawn = now;
+  $('no-songs').textContent = 'Songs you add appear here.';
   $('no-songs').hidden = songs.length > 0;
   $('songs').replaceChildren(...songs.map((s) => {
     const li = document.createElement('li');
@@ -63,11 +102,8 @@ function drawList() {
     const title = document.createElement('b');
     const note = document.createElement('small');
     title.textContent = s.title;
-    note.textContent = s.status === 'ready' ? keyName(s.key.tonic, s.key.mode)
-      : s.status === 'failed' ? `${s.error} Click to remove.`
-      : `${s.stage}… ${s.progress ? `${Math.round(s.progress * 100)}%` : ''}`;
+    note.textContent = noteOf(s);
     if (s.status === 'ready') {
-      note.textContent += `, ${clock(s.duration)}`;
       badge.textContent = NOTES[s.key.tonic] + (s.key.mode === 'minor' ? 'm' : '');
       button.onpointerenter = (e) => e.pointerType === 'mouse' && home.show(s.key);
       button.onfocus = () => button.matches(':focus-visible') && home.show(s.key);
@@ -76,9 +112,14 @@ function drawList() {
     words.className = 'words';
     words.append(title, note);
     button.append(badge, words, sound);
+    if (s.status === 'working') {
+      const bar = document.createElement('progress');
+      setBar(bar, s.progress);
+      button.append(bar);
+    }
     button.disabled = s.status === 'working';
     button.setAttribute('aria-current', s.id === current?.id);
-    button.onclick = () => (s.status === 'failed' ? remove(s) : !isSinging() && s.id === current?.id ? showSong() : open(s.id));
+    button.onclick = () => (s.status === 'failed' ? remove(s) : !isSinging() && s.id === current?.id && !player.error ? showSong() : open(s.id));
     li.className = s.status;
     li.append(button);
     li.dataset.id = s.id;
@@ -130,8 +171,24 @@ async function add(action) {
   refresh();
 }
 
-async function addFiles(files) {
-  for (const f of files) await add(() => api('POST', `/api/songs?name=${encodeURIComponent(f.name)}`, f));
+let sending = Promise.resolve(); // files go one after another
+function addFiles(files) {
+  sending = sending.then(async () => {
+    for (const [i, f] of files.entries()) {
+      $('sending-name').textContent = `Sending ${files.length > 1 ? `${i + 1} of ${files.length}: ` : ''}${f.name}`;
+      drawSending(0);
+      await add(() => sendFile(f, drawSending));
+    }
+    $('sending').hidden = true;
+    $('file-text').hidden = false;
+  });
+  return sending;
+}
+function drawSending(progress) {
+  $('sending').hidden = false;
+  $('file-text').hidden = true;
+  $('sending-percent').textContent = `${Math.round(progress * 100)}%`;
+  setBar($('sending-bar'), progress);
 }
 
 $('link-form').onsubmit = (e) => {
@@ -143,7 +200,11 @@ $('link-form').onsubmit = (e) => {
     return song;
   });
 };
-$('file').onchange = async (e) => { await addFiles([...e.target.files]); e.target.value = ''; };
+$('file').onchange = (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  addFiles(files);
+};
 
 let dragDepth = 0;
 const dragging = (e) => e.dataTransfer?.types.includes('Files');
@@ -305,7 +366,8 @@ wave.onkeydown = (e) => {
 
 function drawTransport() {
   const length = player.duration || 0; // not known until the song is loaded
-  for (const id of ['rewind', 'toggle', 'forward']) $(id).disabled = !length;
+  for (const id of ['rewind', 'forward']) $(id).disabled = !length;
+  $('toggle').disabled = !player.getAttribute('src'); // some phones only load a song after play is pressed
   $('transport').classList.toggle('playing', !player.paused);
   $('toggle').setAttribute('aria-label', player.paused ? 'Play' : 'Pause');
   wave.setAttribute('aria-valuemax', Math.round(length));
@@ -315,12 +377,55 @@ function drawTransport() {
   $('length').textContent = clock(length);
   $('volume').value = player.muted ? 0 : player.volume;
 }
-for (const e of ['play', 'pause', 'ended', 'timeupdate', 'seeking', 'loadedmetadata', 'durationchange', 'emptied', 'volumechange']) player.addEventListener(e, drawTransport);
+for (const e of ['loadstart', 'play', 'pause', 'ended', 'timeupdate', 'seeking', 'loadedmetadata', 'durationchange', 'emptied', 'volumechange']) player.addEventListener(e, drawTransport);
 $('rewind').onclick = () => goTo(player.currentTime - 5);
 $('forward').onclick = () => goTo(player.currentTime + 5);
 $('toggle').onclick = () => (player.paused ? player.play().catch((e) => { if (e.name !== 'AbortError') show($('play-error'), 'This song could not be played. Try opening it again.'); }) : player.pause());
 $('volume').oninput = (e) => { player.muted = false; player.volume = Number(e.target.value); };
 drawTransport();
+
+// ---------- Progress of the open song ----------
+
+let preparing = null; // { text, progress } while KaraBuddy makes a new version
+let slow = false; // the phone has been waiting for the song itself for a moment
+let slowTimer = 0;
+let asleep = false; // the phone saves data and waits for play to be pressed
+
+function drawWorking() {
+  const job = preparing ?? (slow && phone.matches ? { text: 'Loading the song…' } : null);
+  $('working').hidden = !job;
+  if (!job) return;
+  $('working-text').textContent = job.text;
+  setBar($('working-bar'), job.progress);
+}
+function prepare(job) {
+  preparing = job;
+  drawWorking();
+}
+
+function drawLoading(e) {
+  if (e.type === 'loadstart' || e.type === 'play') asleep = false;
+  if (e.type === 'suspend' && !player.readyState) asleep = true;
+  const { readyState, paused, currentTime, duration, buffered } = player;
+  const waiting = player.getAttribute('src') && !player.error && !asleep && (readyState < 1 || (!paused && readyState < 3));
+  if (!waiting) {
+    clearTimeout(slowTimer);
+    slowTimer = 0;
+    slow = false;
+  } else if (!slowTimer) {
+    slowTimer = setTimeout(() => { slow = true; drawWorking(); }, 400); // short waits would only flicker
+  }
+  drawWorking();
+
+  let from = 0, to = 0; // the loaded part around the current time
+  for (let i = 0; i < buffered.length; i++) if (buffered.start(i) <= currentTime + 0.5 && buffered.end(i) >= currentTime) [from, to] = [buffered.start(i), buffered.end(i)];
+  $('loaded').style.left = `${(from / duration) * 100 || 0}%`;
+  $('loaded').style.width = `${((to - from) / duration) * 100 || 0}%`;
+}
+for (const e of ['loadstart', 'suspend', 'progress', 'loadedmetadata', 'canplay', 'waiting', 'playing', 'play', 'pause', 'seeking', 'seeked', 'timeupdate', 'emptied', 'error']) player.addEventListener(e, drawLoading);
+player.addEventListener('error', () => {
+  if (player.getAttribute('src')) show($('play-error'), 'The song stopped loading. Check your connection, then open the song again.');
+});
 
 // ---------- Player ----------
 
@@ -330,6 +435,7 @@ const choice = () => ({ semitones: shift, style: picked('style'), vocals: picked
 
 function open(id) {
   waitingFor = null;
+  prepare(null);
   current = songs.find((s) => s.id === id);
   const saved = Number(localStorage.getItem(`shift:${id}`));
   shift = Number.isInteger(saved) && Math.abs(saved) <= MAX ? saved : 0; // remembers your key per song
@@ -357,6 +463,7 @@ function close() {
   lyricsRequest++;
   lyrics = null;
   current = null;
+  prepare(null);
   player.pause();
   player.removeAttribute('src');
   player.load();
@@ -460,13 +567,11 @@ async function play({ from, wait = 0 } = {}) {
   const name = $('now-key').textContent;
   try {
     const url = await makeVersion(current.id, choice(), (p, stage) => {
-      $('working').hidden = false;
-      $('working-text').textContent = stage === 'vocals' ? `Removing vocals, once per song… ${p ? `${Math.round(p * 100)}%` : ''}` : `Preparing ${name}…`;
-      if (p) $('working-bar').value = p;
-      else $('working-bar').removeAttribute('value'); // starting up: moving bar, no number
+      const percent = p ? ` ${Math.round(p * 100)}%` : '';
+      prepare({ text: (stage === 'vocals' ? 'Removing vocals, once per song…' : `Preparing ${name}…`) + percent, progress: p });
     }, alive);
     if (!url) return;
-    $('working').hidden = true;
+    prepare(null);
     if (player.getAttribute('src') === url) return;
     const at = from ?? player.currentTime;
     const wasPlaying = !player.paused;
@@ -477,7 +582,7 @@ async function play({ from, wait = 0 } = {}) {
     }, { once: true });
   } catch (e) {
     if (!alive()) return;
-    $('working').hidden = true;
+    prepare(null);
     show($('play-error'), e.message);
   }
 }

@@ -34,6 +34,11 @@ aside h2 { font-size: 15px; color: var(--soft); font-weight: 600; }
 .file:hover, .file:focus-within { border-color: var(--soft); }
 .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 .file b { color: var(--ivory); font-weight: 600; }
+.file { position: relative; overflow: hidden; }
+#sending { display: flex; gap: 10px; }
+#sending-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#sending-bar { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 4px; border-radius: 0; }
+#songs progress, #loaded { display: none; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 #songs { list-style: none; padding: 0; margin: 0 -8px; }
 #songs button { width: 100%; text-align: left; background: none; border: 0; padding: 9px 8px; min-height: 0; display: block; }
@@ -184,6 +189,8 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
 .home #songs .ready .badge { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--raised); color: var(--accent); font-size: 17px; font-weight: 700; transition: background .2s, color .2s; }
 .home #songs .words { position: relative; }
 .home #songs .ready canvas { display: block; position: absolute; inset: 8px 0; width: 100%; height: calc(100% - 16px); opacity: .28; mask: linear-gradient(90deg, transparent 15%, #000); transition: opacity .2s; }
+.home #songs .working button { opacity: 1; }
+.home #songs progress { display: block; position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; border-radius: 0; }
 @media (hover: hover) {
   .home #songs .ready button:hover { border-color: var(--accent); transform: translateY(-2px); }
   .home #songs .ready button:hover .badge { background: var(--accent); color: var(--ebony); }
@@ -273,6 +280,7 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
   #volume-box { visibility: hidden; } /* phones have volume buttons */
   #volume { width: 0; }
   #transport { gap: 10px; }
+  #loaded { display: block; position: absolute; bottom: 0; height: 3px; border-radius: 2px; background: var(--soft); } /* how much of the song has arrived */
   #view.wave #switch { bottom: 15px; right: 12px; }
   #lyrics { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
   /* Up and down stays in the lyrics; sideways is passed on, to swipe between the screens. */
