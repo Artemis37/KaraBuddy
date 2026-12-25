@@ -9,13 +9,19 @@ Double-click `start.bat`. Your browser opens at http://localhost:3737. Keep the 
 ## Use
 
 1. Paste a YouTube link, or drop in an MP3 or MP4.
-2. Click the key you want on the piano, or use − and +. The green mark is the original key.
+2. Click the key you want on the piano, use − and +, or press the big key name to choose from the whole list. The original key is in the middle, with a green mark.
 3. Turn **Vocals** off for karaoke. This takes a little while the first time for each song, then is quick.
 4. Save the result as MP3 or video.
 
-If the detected key is wrong, correct it next to the title. That only changes the labels, not the sound.
+**Sound diagram:** the button on the video switches between the video and a diagram of the sound. Click anywhere on the diagram to jump there. Songs without video always show it.
 
 **Sound:** "Clear drums" suits most songs. Try "Smooth notes" for slow songs or big changes.
+
+**Home page:** click the KaraBuddy logo to go back to it; the song pauses. Its piano plays a silent tune in one key after another, and you can play it yourself. If your computer or phone is set to show fewer animations, it stays still.
+
+## On a phone
+
+Choose a song to open it. Swipe left for the key, piano and other settings, and use **‹ Songs** to go back. Only the lyrics scroll up and down; they return to the current line 3 seconds after you stop scrolling. A long song list continues on the next screen to the right.
 
 ## Needs
 
@@ -26,6 +32,8 @@ If YouTube links stop working, update yt-dlp: `winget upgrade yt-dlp.yt-dlp`
 Only download videos you have the right to; YouTube's terms generally don't allow downloading.
 
 ## Lyrics
+
+Click a line to jump to it. The small button at the bottom left of the lyrics hides or shows them.
 
 When you open a song, KaraBuddy looks up its lyrics on [lrclib.net](https://lrclib.net), a free community database, and shows them in time with the music. Only the song's name is sent.
 

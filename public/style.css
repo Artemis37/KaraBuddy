@@ -23,7 +23,10 @@ button.plain { background: none; border-color: transparent; color: var(--soft); 
 
 aside { background: var(--panel); padding: 22px 18px; display: flex; flex-direction: column; gap: 14px; height: 100vh; position: sticky; top: 0; overflow-y: auto; }
 aside h1 { font-size: 21px; display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
-aside h2 { font-size: 15px; color: var(--soft); font-weight: 600; margin-top: 10px; }
+#songs-head { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+aside h2 { font-size: 15px; color: var(--soft); font-weight: 600; }
+#song-pages { display: none; align-items: center; gap: 4px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#song-pages button { min-width: 44px; padding: 0; font-size: 22px; }
 #link-form label { display: block; font-size: 14px; margin-bottom: 6px; }
 #link-form .row { flex-wrap: nowrap; }
 #link { flex: 1; min-width: 0; }
@@ -51,17 +54,51 @@ aside h2 { font-size: 15px; color: var(--soft); font-weight: 600; margin-top: 10
 .login h1 { font-size: 24px; display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
 
 main { padding: 28px clamp(16px, 3vw, 44px); min-width: 0; }
-#welcome { min-height: 70vh; display: grid; align-content: center; gap: 10px; color: var(--soft); }
-#welcome .big { font: 600 clamp(34px, 5vw, 60px)/1.1 "Segoe UI Variable Display", "Segoe UI", sans-serif; color: var(--ivory); }
-#stage { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+#stage { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#screens, #sing, #tune { display: contents; }
+:where(#sing, #tune) > * { min-width: 0; }
+#bar { display: none; }
+#view { position: relative; }
+#view.audio video { display: none; }
+#view.wave video { position: absolute; inset: 0; height: 100%; visibility: hidden; } /* still playing the sound */
+#sound { display: none; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 8px; background: var(--panel); }
+#view.wave #sound { display: flex; height: calc(min(44vh, 551px) * 2 / 3 + 35px); } /* lower than the video, to leave room for the rest */
+#view.audio #sound { height: 230px; }
+#wave { --at: 0%; position: relative; flex: 1; min-height: 0; cursor: pointer; overflow: hidden; border-radius: 4px; touch-action: manipulation; }
+#wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#unplayed { position: absolute; inset: 0 0 0 var(--at); background: rgb(11 29 32 / .5); }
+#playhead { position: absolute; top: 0; bottom: 0; left: clamp(0px, var(--at), 100% - 2px); width: 2px; background: #fff; }
+#hover { position: absolute; top: 0; bottom: 0; width: 1px; background: rgb(255 255 255 / .5); pointer-events: none; }
+#hover span { position: absolute; top: 0; left: 6px; padding: 0 5px; border-radius: 3px; font-size: 12px; background: var(--panel); font-variant-numeric: tabular-nums; }
+#hover.left span { left: auto; right: 6px; }
+#wave-note { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+.times { display: flex; justify-content: space-between; font-size: 13px; line-height: 1.2; color: var(--soft); font-variant-numeric: tabular-nums; }
+#transport { display: grid; grid-template-columns: 1fr auto auto auto 1fr; gap: 14px; align-items: center; }
+#rewind, #forward { min-width: 72px; min-height: 44px; }
+#toggle { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--ebony); display: grid; place-items: center; }
+#volume-box { justify-self: start; display: flex; align-items: center; gap: 8px; color: var(--soft); }
+#volume { width: clamp(60px, 9vw, 110px); accent-color: var(--soft); }
+#switch { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: rgb(11 29 32 / .75); }
+#view.wave #switch { top: auto; bottom: 17px; right: 14px; background: var(--raised); }
+#view:not(.wave) .to-video, #view.wave .to-wave { display: none; }
+#transport .when-playing, #transport.playing .when-paused { display: none; }
+#transport.playing .when-playing { display: inline; }
 video { width: 100%; height: min(44vh, 551px); background: #000; border-radius: 8px; display: block; }
-video.audio { height: 54px; background: none; }
-/* Fixed height: long lines must not push the piano around while someone is singing. */
-#lines { display: grid; gap: 4px; align-content: start; text-align: center; height: 158px; overflow: hidden; }
-#lines p { overflow-wrap: anywhere; color: var(--soft); font-size: 15px; line-height: 1.35; }
-#lines .now { color: var(--ivory); font: 600 21px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+#lyrics { position: relative; min-height: 40px; display: grid; align-items: center; }
+#lyrics.loading { min-height: 304px; } /* the space the lines will take, so the piano doesn't jump */
+/* Ten lines, plus a soft edge above and below. */
+#lines { position: relative; height: 304px; padding: 14px 4px; overflow: hidden auto; text-align: center; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent); -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent); }
+#lines::-webkit-scrollbar { display: none; }
+#lines:empty { display: none; }
+/* Every line takes the same room: one that really grew would push the others while you read them. */
+#lines p { padding: 3px 0; overflow-wrap: anywhere; color: var(--soft); font-size: 16px; line-height: 1.35; cursor: pointer; transition: color .2s, transform .2s; }
+@media (hover: hover) { #lines p:not(.now):hover { color: var(--ivory); } }
+#lines .now { color: var(--ivory); font-weight: 600; transform: scale(1.15); }
 #lines .now.sung { color: var(--accent); }
-#lines.plain { height: auto; max-height: 230px; overflow-y: auto; white-space: pre-line; font-size: 15px; line-height: 1.5; }
+#lines.plain { white-space: pre-line; line-height: 1.5; }
+#lyrics-switch { position: absolute; left: 0; bottom: 0; z-index: 1; width: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; color: var(--soft); background: rgb(11 29 32 / .75); }
+#lyrics-switch[aria-pressed=true] { color: var(--ivory); }
+#lyrics-switch[aria-pressed=true] .slash { display: none; }
 #lyrics-note { text-align: center; }
 #lyrics-note:empty { display: none; }
 #lyrics-tools { font-size: 14px; }
@@ -83,19 +120,20 @@ progress { appearance: none; height: 6px; border: 0; border-radius: 3px; overflo
 progress::-webkit-progress-bar { background: var(--raised); }
 progress::-webkit-progress-value { background: var(--accent); transition: width .3s linear; }
 progress::-moz-progress-bar { background: var(--accent); }
-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; }
-header h2 { font-size: 20px; line-height: 1.3; font-weight: 600; flex: 1 1 320px; overflow-wrap: anywhere; }
-#original { font-size: 14px; color: var(--soft); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#original select { min-height: 34px; padding: 0 6px; color: var(--ivory); }
+#title { font-size: 20px; line-height: 1.3; font-weight: 600; align-self: center; overflow-wrap: anywhere; }
 
 .console { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: center; }
 .stepper { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; text-align: center; row-gap: 6px; }
 #down, #up { height: 52px; padding: 0; font-size: 26px; border-radius: 50%; }
+/* The list lies unseen over the big key name, so the name itself is what you press. */
+#now { position: relative; border-radius: 8px; padding: 4px 0; }
+#pick-key { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#now:has(:focus-visible) { outline: 3px solid var(--accent); }
 #now-key { display: block; font: 600 44px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
 #now-shift { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #reset { grid-column: 1 / -1; justify-self: center; font-size: 14px; }
 
-#piano { position: relative; height: 172px; margin: 0 4.5%; /* room for F#, which overhangs the left edge */ display: flex; gap: 3px; }
+#piano { position: relative; height: 172px; margin: 0 4.5%; /* room for black keys that overhang the ends */ display: flex; gap: 3px; }
 #piano button { border: 0; border-radius: 0 0 7px 7px; padding: 0 0 10px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-weight: 600; line-height: 1.25; }
 #piano small { font-weight: 400; font-size: 13px; font-variant-numeric: tabular-nums; }
 #piano .white { flex: 1; min-width: 0; height: 100%; background: var(--ivory); color: var(--ebony); }
@@ -107,9 +145,10 @@ header h2 { font-size: 20px; line-height: 1.3; font-weight: 600; flex: 1 1 320px
 #piano [aria-pressed=true] { background: var(--accent); color: var(--ebony); }
 #piano :focus-visible { z-index: 2; }
 
-footer { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; border-top: 1px solid var(--line); padding-top: 16px; }
-fieldset { border: 0; padding: 0; margin: 0; display: flex; align-items: center; }
-legend { float: left; font-size: 14px; color: var(--soft); padding: 0; margin-right: 12px; }
+.settings { display: flex; flex-wrap: wrap; gap: 14px 28px; border-top: 1px solid var(--line); padding-top: 14px; }
+footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+fieldset { border: 0; padding: 0; margin: 0; display: flex; }
+legend { font-size: 12px; color: var(--soft); padding: 0; margin-bottom: 4px; }
 fieldset label { cursor: pointer; position: relative; }
 fieldset input { position: absolute; opacity: 0; }
 fieldset span { display: block; padding: 8px 14px; font-size: 14px; border: 1px solid var(--line); }
@@ -117,22 +156,198 @@ fieldset label:first-of-type span { border-radius: 6px 0 0 6px; border-right: 0;
 fieldset label:last-of-type span { border-radius: 0 6px 6px 0; }
 fieldset :checked + span { background: var(--ivory); color: var(--ebony); }
 fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
-footer .row { margin-left: auto; }
 #drop { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; font-size: 32px; font-weight: 600; background: rgb(11 29 32 / .92); border: 4px solid var(--accent); pointer-events: none; }
 
-@media (max-width: 800px) {
-  body { grid-template-columns: minmax(0, 1fr); }
-  aside { position: static; height: auto; }
-  body:has(#welcome[hidden]) aside { order: 2; }
-  .console { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .stepper { max-width: 320px; width: 100%; margin: 0 auto; }
-  #welcome { min-height: 0; padding: 20px 0; }
-  video { height: auto; aspect-ratio: 16 / 9; }
-  video.audio { aspect-ratio: auto; }
-  #lines { height: 176px; }
-  #piano { height: 150px; margin: 0 5.5%; }
-  footer .row { margin-left: 0; }
-  #piano .black { width: 11%; font-size: 13px; }
+/* ---------- Home page: a piano playing the same tune in one key after another (home.js) ---------- */
+#lights, #hero, .badge, #songs button canvas { display: none; }
+#add, #library { display: contents; } /* in the side bar and on phones they are part of one column */
+#logo { display: flex; gap: 10px; align-items: center; min-height: 0; padding: 4px 6px; margin: -4px -6px; border: 0; background: none; font-weight: inherit; }
+#logo:hover { color: var(--accent); }
+.words { display: block; min-width: 0; }
+
+@property --keys { syntax: '<length>'; inherits: true; initial-value: 0px; } /* home.js reads it in pixels */
+.home { --keys: clamp(84px, 16vh, 150px); }
+.home aside { background: radial-gradient(90% 60% at 50% 100%, #1d4a4d, transparent), linear-gradient(#081719, #10272b); }
+.home aside > :not(#lights) { position: relative; }
+.home #lights { display: block; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
+.home #hero { display: block; }
+#headline { font: 700 var(--big)/.98 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.035em; }
+#headline span { display: inline-block; white-space: nowrap; }
+#hero-key { display: inline-block; font-weight: inherit; color: var(--accent); text-shadow: 0 0 .5em rgb(255 138 76 / .55); animation: new-key .6s cubic-bezier(.2, 1.3, .4, 1) both; transform-origin: 50% 100%; }
+#pitch { color: var(--soft); max-width: 34em; text-wrap: balance; }
+.home #link-form input, .home #link-form button, .home .file { background: rgb(27 56 61 / .82); }
+.home #link-form button { background: var(--accent); border-color: var(--accent); color: var(--ebony); font-weight: 600; }
+.home #link-form button:hover:not(:disabled) { filter: brightness(1.1); }
+
+.home #songs button { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: rgb(11 29 32 / .84); transition: transform .2s, border-color .2s; }
+.home #songs li:not(.ready) button { grid-template-columns: minmax(0, 1fr); }
+.home #songs .ready .badge { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--raised); color: var(--accent); font-size: 17px; font-weight: 700; transition: background .2s, color .2s; }
+.home #songs .words { position: relative; }
+.home #songs .ready canvas { display: block; position: absolute; inset: 8px 0; width: 100%; height: calc(100% - 16px); opacity: .28; mask: linear-gradient(90deg, transparent 15%, #000); transition: opacity .2s; }
+@media (hover: hover) {
+  .home #songs .ready button:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .home #songs .ready button:hover .badge { background: var(--accent); color: var(--ebony); }
+  .home #songs .ready button:hover canvas { opacity: .6; }
+}
+@keyframes new-key { from { opacity: 0; transform: translateY(.45em) rotateX(-80deg); } }
+@keyframes rise { from { opacity: 0; transform: translateY(26px); } }
+
+/* Everything that is not a phone: the opposite of the condition below. */
+@media (width > 800px) and ((height > 500px) or (not (pointer: coarse))) {
+  .home { --big: clamp(56px, min(9.2vw, 15vh), 168px); display: block; }
+  .home main { display: none; }
+  .home aside { height: 100vh; overflow: hidden; display: grid; grid-template: auto minmax(0, auto) auto minmax(0, 1fr) auto / minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 clamp(32px, 6vw, 110px); padding: 26px clamp(24px, 5vw, 96px) calc(var(--keys) + 20px); }
+  .home h1 { grid-area: 1 / 1; margin: 0; }
+  .home #hero { grid-area: 2 / 1; padding-top: clamp(8px, 7vh, 90px); animation: rise .8s .1s cubic-bezier(.2, .8, .2, 1) both; }
+  .home #headline span { display: block; width: max-content; }
+  .home #pitch { font-size: 18px; margin-top: clamp(8px, 2vh, 22px); }
+  .home #add { grid-area: 3 / 1; display: grid; gap: 12px; max-width: 520px; padding-top: clamp(12px, 3.5vh, 36px); animation: rise .8s .25s cubic-bezier(.2, .8, .2, 1) both; }
+  .home #library { grid-area: 2 / 2 / 5 / 3; display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: clamp(8px, 7vh, 90px); animation: rise .8s .4s cubic-bezier(.2, .8, .2, 1) both; }
+  .home #songs { margin: 0 -12px; padding: 4px 12px 24px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: grid; align-content: start; gap: 12px; mask: linear-gradient(#000 calc(100% - 24px), transparent); }
+  .home #songs button { padding: 14px 16px; }
+  .home #songs b { font-size: 16px; }
+  .home #link-form input, .home #link-form button { min-height: 48px; }
+  .home #online { grid-area: 1 / 2; justify-self: end; padding: 0; margin: 0; z-index: 1; }
+  .home #online[open] { width: 330px; height: 28px; }
+  .home #online summary { text-align: right; }
+  .home #online form { position: relative; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .singing aside h1, .singing #add, .singing #library, .singing main { animation: rise .45s cubic-bezier(.2, .8, .2, 1) both; }
+}
+@media (width > 800px) and (height <= 640px) {
+  .home #headline span { display: inline-block; }
+}
+@media (max-width: 800px) and (max-height: 500px) and (orientation: portrait) {
+  .home #songs b { -webkit-line-clamp: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hero-key, #hero, #add, #library, aside h1, main { animation: none !important; }
+}
+
+/* ---------- Phones: screens side by side. Only the lyrics scroll up and down. ----------
+   The same condition is in app.js. */
+@media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
+  html { overflow: hidden; overscroll-behavior: none; }
+  body:not(.login) { display: block; position: relative; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  button { touch-action: manipulation; }
+  select, input { font-size: 16px !important; /* smaller makes iPhones zoom in */ }
+
+  aside, main { position: absolute; inset: 0; height: auto; overflow: hidden; transition: transform .28s ease, visibility .28s; }
+  aside { padding: 16px 16px 12px; gap: 12px; }
+  main { padding: 0; background: var(--room); transform: translateX(100%); visibility: hidden; }
+  .singing main { transform: none; visibility: visible; }
+  .singing aside { transform: translateX(-30%); visibility: hidden; }
+  .mouse, #pitch { display: none !important; }
+
+  .home { --keys: clamp(52px, 13vh, 96px); --big: clamp(38px, min(13.5vw, 9vh), 72px); }
+  .home aside { padding-bottom: calc(var(--keys) + 10px); }
+  .home #hero { padding: clamp(0px, 1.5vh, 14px) 0; }
+
+  /* Songs fill one screen, then continue on the next one to the right. */
+  #songs-head { min-height: 40px; margin: 0; }
+  #song-pages { display: flex; }
+  #songs { flex: 1; min-height: 0; margin: 0; display: grid; grid-template-rows: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-flow: column; grid-auto-columns: 100%; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
+  #songs li { scroll-snap-align: start; min-width: 0; }
+  #songs button { padding: 6px 10px; height: 74px; max-height: calc(100% - 8px); overflow: hidden; }
+  #songs small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #songs::-webkit-scrollbar, #screens::-webkit-scrollbar { display: none; }
+  #online { margin-top: 0; padding-top: 0; }
+
+  #stage { position: relative; height: 100%; max-width: none; display: flex; flex-direction: column; gap: 0; }
+  #bar { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px; padding: 6px 8px; background: var(--panel); }
+  #bar button { min-height: 42px; padding: 0 12px; white-space: nowrap; background: none; border-color: transparent; color: var(--soft); }
+  #bar [aria-current=true] { background: var(--raised); color: var(--ivory); }
+  #bar #back { color: var(--ivory); }
+  #screens { flex: 1; min-height: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
+  #sing, #tune { flex: 0 0 100%; min-width: 0; height: 100%; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; padding: 10px 14px 12px; gap: 10px; }
+  #tune { position: relative; justify-content: space-evenly; }
+  /* Over whichever screen is showing, so progress is seen on both. */
+  #working, #play-error { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 3; padding: 12px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+
+  video { flex: none; height: auto; aspect-ratio: 16 / 9; max-height: 38dvh; }
+  #view { flex: none; }
+  /* On phones the diagram takes exactly the video's place, so nothing below moves. */
+  #view.wave video { position: static; height: auto; }
+  #view.wave:not(.audio) #sound { position: absolute; inset: 0; height: auto; }
+  #view.audio #sound { height: min(204px, 38dvh); }
+  #sound { padding: 10px 12px; gap: 4px; }
+  #volume-box { visibility: hidden; } /* phones have volume buttons */
+  #volume { width: 0; }
+  #transport { gap: 10px; }
+  #view.wave #switch { bottom: 15px; right: 12px; }
+  #lyrics { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  /* Up and down stays in the lyrics; sideways is passed on, to swipe between the screens. */
+  #lines { flex: 1; min-height: 0; height: auto; overscroll-behavior: auto contain; }
+  #lines:empty + #lyrics-note { margin: auto; }
+  #lines p { padding: 5px 0; font-weight: 600; transition: color .2s; }
+  #lines .now { transform: none; }
+  #title { margin-top: auto; font-size: 15px; line-height: 1.3; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+
+  .console { display: flex; flex-direction: column; align-items: stretch; gap: 12px; flex: 0 1 310px; min-height: 0; }
+  .stepper { width: 100%; max-width: 320px; margin: 0 auto; row-gap: 2px; }
+  #reset { min-height: 34px; }
+  #piano { flex: 0 1 170px; min-height: 84px; height: auto; margin: 0 5.5%; }
+  #piano button { padding-bottom: 7px; min-height: 0; }
+  #piano .black { font-size: 13px; }
+  .settings { gap: 10px 14px; justify-content: space-between; padding-top: 10px; }
+  footer { flex-wrap: nowrap; margin-top: 16px; }
+  footer button { flex: 1 1 auto; padding: 0 6px; font-size: 14px; white-space: nowrap; }
+  fieldset span { padding: 8px 11px; white-space: nowrap; }
+
+  /* Opens over the whole screen instead of pushing the piano out of it. */
+  #lyrics-tools summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; }
+  #lyrics-tools summary::-webkit-details-marker { display: none; }
+  #lyrics-tools summary::after { content: "Change"; margin-left: auto; color: var(--ivory); }
+  #lyrics-tools[open] summary::after { content: "Close"; }
+  #lyrics-source { white-space: nowrap; }
+  #source-text { overflow: hidden; text-overflow: ellipsis; }
+  #lyrics-tools[open] { position: absolute; inset: 0; z-index: 2; background: var(--room); padding: 10px 14px 12px; }
+  .tools { position: absolute; inset: 58px 14px 12px; max-width: none; padding: 0; display: flex; flex-direction: column; }
+  #timing span { flex: 1 1 100%; }
+  #timing button { flex: 1; }
+  #lyrics-results { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(auto-fill, 62px); grid-auto-flow: column; grid-auto-columns: 92%; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; }
+  #lyrics-results li { scroll-snap-align: start; min-width: 0; }
+  #lyrics-results button { height: 58px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #lyrics-results small { overflow: hidden; text-overflow: ellipsis; }
+}
+/* Small phones: the same controls, closer together. */
+@media (max-width: 800px) and (max-height: 580px) and (orientation: portrait) {
+  .home aside { padding-top: 10px; gap: 7px; }
+  .home h1 { margin: 0; }
+  .home #hero { padding: 0; }
+  #link-form label { position: absolute; clip-path: inset(50%); } /* the field says it too */
+  .home .file { padding: 9px 14px; }
+  #tune { gap: 6px; padding: 6px 14px 8px; }
+  .console { gap: 6px; }
+  #down, #up { height: 46px; width: 46px; }
+  #now-key { font-size: 32px; }
+  #reset { min-height: 28px; }
+  #piano { min-height: 76px; }
+  #piano .black { height: 54%; padding-bottom: 3px; }
+  .settings { padding-top: 6px; gap: 6px 10px; }
+  fieldset span { padding: 7px clamp(6px, 3vw, 11px); font-size: clamp(13px, 4vw, 14px); }
+  footer { margin-top: 12px; }
+}
+/* A phone on its side: video beside the lyrics, keys beside the switches. On the home page, songs on the right. */
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse), (max-width: 800px) and (max-height: 500px) and (orientation: landscape) {
+  .home { --keys: 50px; --big: 34px; }
+  .home aside { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 6px 20px; }
+  .home h1 { grid-area: 1 / 1; margin: 0; }
+  .home #hero { grid-area: 2 / 1; padding: 0; }
+  .home #add { grid-area: 3 / 1; display: flex; flex-direction: column; gap: 8px; }
+  .home #library { grid-area: 1 / 2 / 4 / 3; display: flex; flex-direction: column; min-height: 0; }
+  #link-form label { margin-bottom: 2px; }
+  #sing { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; }
+  #view { grid-area: 1 / 1; min-height: 0; }
+  video, #view.wave video { height: 100%; max-height: none; aspect-ratio: auto; }
+  #view.audio #sound { height: 100%; }
+  #title { grid-area: 2 / 1; }
+  #lyrics { grid-area: 1 / 2 / 3 / 3; }
+  #tune { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px 20px; align-items: center; }
+  .console { grid-area: 1 / 1 / 4 / 2; height: 100%; gap: 6px; }
+  #piano { flex: 1 1 60px; min-height: 60px; }
+  #lyrics-tools:not([open]) { grid-area: 1 / 2; }
+  .settings { grid-area: 2 / 2; border: 0; padding: 0; }
+  footer { grid-area: 3 / 2; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 progress:indeterminate { background: linear-gradient(90deg, var(--raised) 35%, var(--accent) 50%, var(--raised) 65%) 0 / 300% 100%; animation: starting 1.6s linear infinite; }

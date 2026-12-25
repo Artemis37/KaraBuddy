@@ -8,26 +8,44 @@
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
-<body>
+<body class="home">
+  <!-- The home page. While a song is open on a wide window, the same part becomes the side bar. -->
   <aside>
-    <h1><img src="/icon.svg" alt="" width="28" height="28">KaraBuddy</h1>
+    <canvas id="lights" aria-hidden="true"></canvas>
+    <h1><button id="logo" title="Go to the home page"><img src="/icon.svg" alt="" width="28" height="28">KaraBuddy</button></h1>
 
-    <form id="link-form">
-      <label for="link">Add from YouTube</label>
-      <div class="row">
-        <input id="link" type="url" placeholder="Paste a link" autocomplete="off" required>
-        <button>Add</button>
+    <div id="hero">
+      <p id="headline" aria-label="Sing it in your key"><span>Sing it</span> <span>in <b id="hero-key">F</b></span></p>
+      <p id="pitch">Add any song and move it to the key that fits your voice. The speed stays the same.</p>
+    </div>
+
+    <div id="add">
+      <form id="link-form">
+        <label for="link">Add from YouTube</label>
+        <div class="row">
+          <input id="link" type="url" placeholder="Paste a link" autocomplete="off" required>
+          <button>Add</button>
+        </div>
+      </form>
+      <label class="file">
+        <input id="file" type="file" accept="audio/*,video/*" multiple>
+        <span><b>Choose MP3 or MP4</b><span class="mouse"> or drop it anywhere</span></span>
+      </label>
+      <p id="add-error" class="error" role="alert" hidden></p>
+    </div>
+
+    <div id="library">
+      <div id="songs-head">
+        <h2>Songs</h2>
+        <div id="song-pages" hidden>
+          <button id="songs-prev" class="plain" aria-label="Previous songs">‹</button>
+          <span id="songs-page"></span>
+          <button id="songs-next" class="plain" aria-label="More songs">›</button>
+        </div>
       </div>
-    </form>
-    <label class="file">
-      <input id="file" type="file" accept="audio/*,video/*" multiple>
-      <span><b>Choose MP3 or MP4</b> or drop it anywhere</span>
-    </label>
-    <p id="add-error" class="error" role="alert" hidden></p>
-
-    <h2>Songs</h2>
-    <ul id="songs"></ul>
-    <p id="no-songs" class="quiet">Songs you add appear here.</p>
+      <ul id="songs"></ul>
+      <p id="no-songs" class="quiet">Songs you add appear here.</p>
+    </div>
 
     <details id="online" hidden>
       <summary>Internet password</summary>
@@ -43,35 +61,50 @@
   </aside>
 
   <main>
-    <section id="welcome">
-      <p class="big">Sing it in your key.</p>
-      <p>Add a song, then pick any key on the piano. The speed stays the same.</p>
-    </section>
-
     <section id="stage" hidden>
-      <video id="player" controls playsinline></video>
-      <section id="lyrics" aria-label="Lyrics" hidden>
+      <!-- On phones #sing and #tune are two screens side by side. On wider windows they are one page. -->
+      <nav id="bar">
+        <button id="back" class="plain">‹ Songs</button>
+        <button id="to-sing" aria-current="true">Sing</button>
+        <button id="to-tune" aria-current="false">Key &amp; sound</button>
+      </nav>
+      <div id="screens">
+      <div id="sing">
+      <div id="view">
+        <video id="player" controls playsinline></video>
+        <div id="sound">
+          <div id="wave" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0">
+            <canvas></canvas>
+            <div id="unplayed"></div>
+            <div id="hover" hidden><span></span></div>
+            <div id="playhead"></div>
+            <p id="wave-note" class="quiet"></p>
+          </div>
+          <div class="times"><span id="time">0:00</span><span id="length">0:00</span></div>
+          <div id="transport">
+            <label id="volume-box"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 5V4L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume"></label>
+            <button id="rewind" aria-label="Back 5 seconds">« 5s</button>
+            <button id="toggle" aria-label="Play"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path class="when-paused" d="M7 4v16l13-8z"/><path class="when-playing" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+            <button id="forward" aria-label="Forward 5 seconds">5s »</button>
+          </div>
+        </div>
+        <button id="switch"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="to-wave" d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/><path class="to-video" stroke-linejoin="round" d="M4 5h16v14H4zM10 9v6l5-3z"/></svg></button>
+      </div>
+      <section id="lyrics" aria-label="Lyrics">
         <div id="lines"></div>
         <p id="lyrics-note" class="quiet" role="status"></p>
+        <button id="lyrics-switch"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/><path class="slash" d="M4 21 20 3"/></svg></button>
       </section>
       <div id="working" role="status" hidden><span id="working-text"></span><progress id="working-bar" max="1"></progress></div>
       <p id="play-error" class="error" role="alert" hidden></p>
 
-      <header>
-        <h2 id="title"></h2>
-        <p id="original">
-          <span id="original-text"></span>
-          <span class="nowrap">
-            <select id="tonic" aria-label="Original key"></select>
-            <select id="mode" aria-label="Major or minor"><option>major</option><option>minor</option></select>
-          </span>
-        </p>
-      </header>
-
+      <h2 id="title"></h2>
+      </div>
+      <div id="tune">
       <div class="console">
         <div class="stepper">
           <button id="down" aria-label="One semitone lower">−</button>
-          <output id="now"><strong id="now-key"></strong><span id="now-shift"></span></output>
+          <div id="now"><strong id="now-key"></strong><span id="now-shift"></span><select id="pick-key" aria-label="Key to sing in"></select></div>
           <button id="up" aria-label="One semitone higher">+</button>
           <button id="reset" class="plain">Back to original</button>
         </div>
@@ -79,7 +112,7 @@
       </div>
 
       <details id="lyrics-tools" hidden>
-        <summary id="lyrics-source"></summary>
+        <summary id="lyrics-source"><span id="source-text"></span></summary>
         <div class="tools">
           <div id="timing">
             <span id="timing-text"></span>
@@ -94,28 +127,26 @@
         </div>
       </details>
 
-      <footer>
+      <div class="settings">
         <fieldset>
           <legend>Vocals</legend>
           <label><input type="radio" name="vocals" value="on" checked><span>On</span></label>
           <label title="Takes a little while the first time"><input type="radio" name="vocals" value="off"><span>Off</span></label>
         </fieldset>
         <fieldset>
-          <legend>Lyrics</legend>
-          <label><input type="radio" name="lyrics" value="on" checked><span>On</span></label>
-          <label><input type="radio" name="lyrics" value="off"><span>Off</span></label>
-        </fieldset>
-        <fieldset>
           <legend>Sound</legend>
           <label title="Drums stay sharp"><input type="radio" name="style" value="punchy" checked><span>Clear drums</span></label>
           <label title="Held notes stay truest"><input type="radio" name="style" value="smooth"><span>Smooth notes</span></label>
         </fieldset>
-        <div class="row">
-          <button id="save-mp3">Save MP3</button>
-          <button id="save-video">Save video</button>
-          <button id="delete" class="plain">Delete song</button>
-        </div>
+      </div>
+
+      <footer>
+        <button id="delete" class="plain">Delete song</button>
+        <button id="save-mp3">Save MP3</button>
+        <button id="save-video">Save video</button>
       </footer>
+      </div>
+      </div>
     </section>
   </main>
   <div id="drop" hidden>Drop to add</div>

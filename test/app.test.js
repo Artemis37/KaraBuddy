@@ -102,6 +102,15 @@ test('nonsense shifts, unknown songs and escaping paths are refused', async (t) 
   assert.equal((await fetch(`${app.origin}/media/${id}/..%2f..%2fpackage.json`)).status, 404);
 });
 
+test('the page and every file it loads are there', async (t) => {
+  const { origin } = await start(t, path.join(tempDir(), 'data'));
+  const text = async (url) => { const r = await fetch(origin + url); assert.equal(r.status, 200, url); return r.text(); };
+  const page = await text('/');
+  for (const [, url] of page.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
+    for (const [, from] of (await text(url)).matchAll(/from '(\/[^']+)'/g)) await text(from);
+  }
+});
+
 test('other websites cannot reach the app', async (t) => {
   const app = await start(t, path.join(tempDir(), 'data'));
   const cross = await fetch(`${app.origin}/api/songs/link`, { method: 'POST', headers: { origin: 'https://evil.test' }, body: '{}' });
@@ -243,4 +252,20 @@ test('quick clicks on timing and key are all saved without colliding', async (t)
   ]).flat();
   assert.deepEqual([...new Set((await Promise.all(clicks)).map((r) => r.status))], [200]);
   assert.equal((await app.call('GET', `/api/songs/${id}/lyrics`)).body.timing, 'you');
+});
+
+test('the sound diagram shows where the song is quiet and loud', async (t) => {
+  const dir = tempDir();
+  const app = await start(t, path.join(dir, 'data'));
+  const { id } = await app.settled((await app.add(makeVideo(path.join(dir, 'a.mp4')), 'a.mp4')).id); // 1 s of silence, then 3 s of sound
+  const [first, again] = await Promise.all([1, 2].map(() => app.call('GET', `/api/songs/${id}/wave`)));
+  assert.equal(first.status, 200);
+  assert.deepEqual(again.body, first.body);
+  const { peaks } = first.body;
+  const part = (from, to) => peaks.slice(Math.ceil((from / 4) * peaks.length), Math.floor((to / 4) * peaks.length));
+  assert.ok(peaks.length >= 500);
+  assert.ok(Math.max(...part(0, 0.9)) < 0.05, 'silence is flat');
+  assert.ok(Math.min(...part(1.1, 3.8)) > 0.8, 'sound fills the height, however quiet the recording is');
+  assert.ok(peaks.every((p) => p >= 0 && p <= 1));
+  assert.equal((await app.call('GET', '/api/songs/nope/wave')).status, 404);
 });

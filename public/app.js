@@ -1,10 +1,13 @@
-import { NOTES, transpose, shortestShift } from '/music.js';
+import { NOTES, transpose, pianoKeys, pianoSound } from '/music.js';
+import { createHome } from '/home.js';
 
 const $ = (id) => document.getElementById(id);
 const player = $('player');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 const MAX = 12;
+const phone = matchMedia('(max-width: 800px), (max-height: 500px) and (pointer: coarse)'); // same as in style.css
+const glide = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 
 let songs = [];
 let current = null; // the open song
@@ -56,21 +59,66 @@ function drawList() {
   $('songs').replaceChildren(...songs.map((s) => {
     const li = document.createElement('li');
     const button = document.createElement('button');
+    const badge = document.createElement('span'), words = document.createElement('span'), sound = document.createElement('canvas');
     const title = document.createElement('b');
     const note = document.createElement('small');
     title.textContent = s.title;
     note.textContent = s.status === 'ready' ? keyName(s.key.tonic, s.key.mode)
       : s.status === 'failed' ? `${s.error} Click to remove.`
       : `${s.stage}… ${s.progress ? `${Math.round(s.progress * 100)}%` : ''}`;
-    button.append(title, note);
+    if (s.status === 'ready') {
+      note.textContent += `, ${clock(s.duration)}`;
+      badge.textContent = NOTES[s.key.tonic] + (s.key.mode === 'minor' ? 'm' : '');
+      button.onpointerenter = (e) => e.pointerType === 'mouse' && home.show(s.key);
+      button.onfocus = () => button.matches(':focus-visible') && home.show(s.key);
+    }
+    badge.className = 'badge';
+    words.className = 'words';
+    words.append(title, note);
+    button.append(badge, words, sound);
     button.disabled = s.status === 'working';
     button.setAttribute('aria-current', s.id === current?.id);
-    button.onclick = () => (s.status === 'failed' ? remove(s) : open(s.id));
+    button.onclick = () => (s.status === 'failed' ? remove(s) : !isSinging() && s.id === current?.id ? showSong() : open(s.id));
     li.className = s.status;
     li.append(button);
+    li.dataset.id = s.id;
     return li;
   }));
+  drawSongPages();
+  drawSounds();
 }
+
+/** The home page shows each song's own sound diagram behind its name. */
+function drawSounds() {
+  onScreen.disconnect();
+  for (const li of $('songs').children) {
+    if (li.className !== 'ready') continue;
+    const peaks = peaksOf.get(li.dataset.id);
+    if (peaks) drawBars(li.querySelector('canvas'), peaks);
+    else onScreen.observe(li);
+  }
+}
+const onScreen = new IntersectionObserver((seen) => {
+  for (const { target, isIntersecting } of seen) {
+    if (!isIntersecting) continue;
+    onScreen.unobserve(target);
+    loadPeaks(target.dataset.id).then((peaks) => drawBars(target.querySelector('canvas'), peaks), () => {}); // only decoration
+  }
+});
+
+// On phones the list continues on more screens to the right instead of scrolling down.
+function drawSongPages() {
+  const list = $('songs'), pages = Math.round(list.scrollWidth / list.clientWidth) || 1, page = Math.round(list.scrollLeft / list.clientWidth) || 0;
+  $('song-pages').hidden = pages < 2;
+  $('songs-page').textContent = `${page + 1} of ${pages}`;
+  $('songs-prev').disabled = page === 0;
+  $('songs-next').disabled = page >= pages - 1;
+}
+const turnSongs = (by) => $('songs').scrollBy({ left: by * $('songs').clientWidth, behavior: glide() });
+$('songs-prev').onclick = () => turnSongs(-1);
+$('songs-next').onclick = () => turnSongs(1);
+$('songs').addEventListener('scroll', drawSongPages);
+new ResizeObserver(drawSongPages).observe($('songs'));
 
 async function add(action) {
   show($('add-error'));
@@ -119,6 +167,161 @@ async function remove(song) {
   refresh();
 }
 
+// ---------- Home page and phone screens ----------
+
+const isSinging = () => document.body.classList.contains('singing');
+const home = createHome($('lights'), {
+  onKey(tonic) {
+    const name = document.createElement('b'); // a new element, so its entrance plays again
+    name.id = 'hero-key';
+    name.textContent = NOTES[tonic];
+    $('hero-key').replaceWith(name);
+  },
+  onPress: (pitch) => soundKey(pitch),
+});
+
+/** On phones the home page keeps its look while it slides away. On wide windows it turns into the side bar. */
+function drawPlace() {
+  document.body.classList.toggle('home', phone.matches || !isSinging());
+  if (isSinging()) home.stop();
+  else home.start();
+  drawSounds();
+}
+phone.addEventListener('change', drawPlace);
+
+// The browser's and the phone's own back button must return to the songs, not leave KaraBuddy.
+history.replaceState(null, '');
+function showSong() {
+  document.body.classList.add('singing');
+  drawPlace();
+  if (!history.state?.singing) history.pushState({ singing: true }, '');
+}
+function showSongs() {
+  document.body.classList.remove('singing');
+  drawPlace();
+  player.pause(); // its controls are out of sight
+}
+const leaveSong = () => (history.state?.singing ? history.back() : showSongs());
+addEventListener('popstate', () => (history.state?.singing && current ? showSong() : showSongs()));
+$('back').onclick = leaveSong;
+$('logo').onclick = () => isSinging() && leaveSong();
+
+const screens = $('screens');
+const showScreen = (n, behavior = glide()) => screens.scrollTo({ left: n * screens.clientWidth, behavior });
+$('to-sing').onclick = () => showScreen(0);
+$('to-tune').onclick = () => showScreen(1);
+screens.addEventListener('scroll', () => {
+  const n = Math.round(screens.scrollLeft / screens.clientWidth);
+  $('to-sing').setAttribute('aria-current', n === 0);
+  $('to-tune').setAttribute('aria-current', n === 1);
+});
+
+// ---------- Sound diagram and its play buttons ----------
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const wave = $('wave');
+const peaksOf = new Map(); // song id -> loudness from start to end
+async function loadPeaks(id) {
+  if (!peaksOf.has(id)) peaksOf.set(id, (await api('GET', `/api/songs/${id}/wave`)).peaks);
+  return peaksOf.get(id);
+}
+
+/** Video or diagram. Songs without video always show the diagram. */
+function drawView() {
+  const audio = !current.hasVideo, diagram = audio || localStorage.getItem('view') === 'wave';
+  $('view').classList.toggle('audio', audio);
+  $('view').classList.toggle('wave', diagram);
+  $('switch').hidden = audio;
+  $('switch').title = diagram ? 'Show the video' : 'Show the sound diagram';
+  $('switch').setAttribute('aria-label', $('switch').title);
+  drawWave();
+  if (diagram) loadWave();
+}
+$('switch').onclick = () => {
+  localStorage.setItem('view', $('view').classList.contains('wave') ? 'video' : 'wave');
+  drawView();
+};
+
+async function loadWave() {
+  const { id } = current;
+  if (peaksOf.has(id)) return;
+  $('wave-note').textContent = 'Drawing the sound…';
+  let note = '';
+  try {
+    await loadPeaks(id);
+  } catch {
+    note = 'The diagram could not be drawn, but you can still click here to move in the song.';
+  }
+  if (id !== current?.id) return;
+  $('wave-note').textContent = note;
+  drawWave();
+}
+
+function drawWave() {
+  drawBars(wave.querySelector('canvas'), peaksOf.get(current?.id));
+}
+function drawBars(canvas, peaks) {
+  const { clientWidth: w, clientHeight: h } = canvas, scale = devicePixelRatio;
+  if (!w || !h) return; // not on screen
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  if (!peaks) return;
+  const c = canvas.getContext('2d');
+  c.scale(scale, scale);
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--home');
+  const bars = Math.floor(w / 3); // 2 wide with a gap of 1
+  for (let i = 0; i < bars; i++) {
+    const part = peaks.slice(Math.floor((i / bars) * peaks.length), Math.max(Math.floor(((i + 1) / bars) * peaks.length), Math.floor((i / bars) * peaks.length) + 1));
+    const tall = Math.max(1.5, Math.max(...part) * h);
+    c.fillRect((i / bars) * w, (h - tall) / 2, 2, tall);
+  }
+}
+new ResizeObserver(drawWave).observe(wave);
+
+function drawPlayhead() {
+  if (player.readyState) wave.style.setProperty('--at', `${(player.currentTime / player.duration) * 100}%`); // stays put while a new key loads
+}
+const share = (e) => { // where the pointer is, from 0 to 1
+  const { left, width } = wave.getBoundingClientRect();
+  return Math.min(1, Math.max(0, (e.clientX - left) / width));
+};
+const goTo = (time) => { if (player.duration) player.currentTime = Math.min(player.duration, Math.max(0, time)); };
+wave.onclick = (e) => goTo(share(e) * player.duration);
+wave.onpointermove = (e) => {
+  if (e.pointerType !== 'mouse' || !player.duration) return;
+  const at = share(e), line = $('hover');
+  line.hidden = false;
+  line.style.left = `${at * 100}%`;
+  line.classList.toggle('left', at > 0.8); // keeps the time inside the diagram
+  line.firstChild.textContent = clock(at * player.duration);
+};
+wave.onpointerleave = () => { $('hover').hidden = true; };
+wave.onkeydown = (e) => {
+  const to = { ArrowLeft: player.currentTime - 5, ArrowRight: player.currentTime + 5, Home: 0, End: player.duration }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  goTo(to);
+};
+
+function drawTransport() {
+  const length = player.duration || 0; // not known until the song is loaded
+  for (const id of ['rewind', 'toggle', 'forward']) $(id).disabled = !length;
+  $('transport').classList.toggle('playing', !player.paused);
+  $('toggle').setAttribute('aria-label', player.paused ? 'Play' : 'Pause');
+  wave.setAttribute('aria-valuemax', Math.round(length));
+  wave.setAttribute('aria-valuenow', Math.round(player.currentTime));
+  wave.setAttribute('aria-valuetext', clock(player.currentTime));
+  $('time').textContent = clock(player.currentTime);
+  $('length').textContent = clock(length);
+  $('volume').value = player.muted ? 0 : player.volume;
+}
+for (const e of ['play', 'pause', 'ended', 'timeupdate', 'seeking', 'loadedmetadata', 'durationchange', 'emptied', 'volumechange']) player.addEventListener(e, drawTransport);
+$('rewind').onclick = () => goTo(player.currentTime - 5);
+$('forward').onclick = () => goTo(player.currentTime + 5);
+$('toggle').onclick = () => (player.paused ? player.play().catch((e) => { if (e.name !== 'AbortError') show($('play-error'), 'This song could not be played. Try opening it again.'); }) : player.pause());
+$('volume').oninput = (e) => { player.muted = false; player.volume = Number(e.target.value); };
+drawTransport();
+
 // ---------- Player ----------
 
 const keyName = (tonic, mode) => `${NOTES[tonic]} ${mode}`;
@@ -134,11 +337,15 @@ function open(id) {
   player.pause();
   player.removeAttribute('src');
   player.load();
-  player.classList.toggle('audio', !current.hasVideo);
   $('save-video').hidden = !current.hasVideo;
   $('title').textContent = current.title;
-  $('welcome').hidden = true;
   $('stage').hidden = false;
+  $('lyrics-tools').open = false;
+  showScreen(0, 'instant');
+  showSong();
+  wave.style.setProperty('--at', '0%');
+  $('wave-note').textContent = '';
+  drawView();
   drawList();
   drawKeys();
   play({ from: 0 });
@@ -154,28 +361,73 @@ function close() {
   player.removeAttribute('src');
   player.load();
   $('stage').hidden = true;
-  $('welcome').hidden = false;
+  leaveSong();
 }
 
 function drawKeys() {
   const { tonic, mode } = current.key;
   const target = transpose(tonic, shift);
-  $('original-text').textContent = { detected: 'Detected key', unsure: 'Best guess, check it', you: 'Original key' }[current.keySource];
-  $('tonic').value = tonic;
-  $('mode').value = mode;
+  $('pick-key').replaceChildren(...Array.from({ length: 2 * MAX + 1 }, (_, i) => {
+    const by = i - MAX;
+    return new Option(`${NOTES[transpose(tonic, by)]}${mode === 'minor' ? 'm' : ''}   ${by ? signed(by) : 'original'}`, by, false, by === shift);
+  }));
   $('now-key').textContent = NOTES[target] + (mode === 'minor' ? 'm' : '');
   $('now-shift').textContent = shift ? `${signed(shift)} semitone${Math.abs(shift) === 1 ? '' : 's'}` : 'Original key';
   $('down').disabled = shift <= -MAX;
   $('up').disabled = shift >= MAX;
   $('reset').disabled = shift === 0;
-  for (const key of $('piano').children) {
-    const note = Number(key.dataset.note);
-    const move = note === target ? shift : shortestShift(tonic, note);
-    key.querySelector('small').textContent = signed(move);
-    key.setAttribute('aria-pressed', note === target);
-    key.setAttribute('aria-label', `${NOTES[note]}, ${signed(move)}${note === tonic ? ', original key' : ''}`);
-    key.classList.toggle('home', note === tonic);
+  drawPiano(tonic, target);
+}
+
+let speaker; // made on the first press: browsers allow sound only after one
+const keySounds = new Map(); // pitch -> AudioBuffer
+function soundKey(pitch) {
+  speaker ??= new AudioContext();
+  speaker.resume(); // phones pause it when the page was in the background
+  if (!keySounds.has(pitch)) {
+    const samples = pianoSound(pitch, speaker.sampleRate);
+    const buffer = speaker.createBuffer(1, samples.length, speaker.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    keySounds.set(pitch, buffer);
   }
+  const source = speaker.createBufferSource(), gain = speaker.createGain();
+  source.buffer = keySounds.get(pitch);
+  gain.gain.value = player.muted ? 0 : player.volume; // as loud as the song
+  source.connect(gain).connect(speaker.destination);
+  source.start();
+}
+
+/** Move the song to a key and play that key's note, also past the ends of the piano on screen. */
+function pressKey(move) {
+  soundKey(pianoKeys(current.key.tonic).find((k) => k.move === 0).pitch + move);
+  setShift(move);
+}
+
+/** The song's own key is in the middle, so the keys are only laid out again when it is corrected. */
+function drawPiano(tonic, target) {
+  const piano = $('piano'), keys = pianoKeys(tonic);
+  if (piano.dataset.tonic !== String(tonic)) {
+    piano.dataset.tonic = tonic;
+    const whites = keys.filter((k) => !k.black).length;
+    piano.replaceChildren(...keys.map(({ note, move, at, black }) => {
+      const key = document.createElement('button');
+      key.append(NOTES[note], document.createElement('small'));
+      key.className = black ? 'black' : 'white';
+      key.classList.toggle('home', move === 0);
+      if (black) key.style.left = `${((at + whites / 2) / whites) * 100}%`;
+      key.onclick = () => pressKey(move);
+      return key;
+    }));
+  }
+  const reachable = keys.some((k) => k.move === shift);
+  keys.forEach(({ note, move }, i) => {
+    const key = piano.children[i];
+    const pressed = reachable ? move === shift : note === target; // + and − go further than the piano
+    const by = signed(pressed ? shift : move);
+    key.querySelector('small').textContent = by;
+    key.setAttribute('aria-pressed', pressed);
+    key.setAttribute('aria-label', `${NOTES[note]}, ${by}${move === 0 ? ', original key' : ''}`);
+  });
 }
 
 function setShift(n) {
@@ -249,26 +501,13 @@ async function saveAs(button, format) {
   button.disabled = false;
 }
 
-async function correctKey() {
-  const song = current;
-  // Correcting the label must not change the sound, so the shift stays as it is.
-  try {
-    Object.assign(song, await api('PATCH', `/api/songs/${song.id}`, { tonic: Number($('tonic').value), mode: $('mode').value }));
-  } catch (e) {
-    show($('play-error'), e.message);
-  }
-  if (song === current) drawKeys();
-  drawList();
-}
-
 // ---------- Lyrics ----------
 
-const LINES = 6; // on screen at once, as far as they fit
 let lyrics = null;
 let lyricsRequest = 0;
 let shown = null; // index of the line on screen, so the page only changes when the line does
 const LEAD = 0.25; // seconds: singers need the line just before they sing it
-const lyricsOn = () => picked('lyrics') === 'on';
+const lyricsOn = () => localStorage.getItem('lyrics') !== 'off';
 
 // The same lines as captions, used in full screen where the page itself is hidden.
 const captions = player.addTextTrack('captions', 'Lyrics');
@@ -282,32 +521,37 @@ async function loadLyrics(start = (url) => api('GET', url)) {
   $('lyrics-query').value = '';
   const mine = ++lyricsRequest, { id } = current;
   const url = `/api/songs/${id}/lyrics`;
-  setLyrics(null, 'Finding the lyrics…');
+  setLyrics(null, 'Finding the lyrics…', true);
   try {
     let found = await start(url);
     while (mine === lyricsRequest && found.status === 'working') {
-      setLyrics(null, found.stage === 'timing' ? 'Matching the lyrics to the singing…' : 'Finding the lyrics…');
+      setLyrics(null, found.stage === 'timing' ? 'Matching the lyrics to the singing…' : 'Finding the lyrics…', true);
       await sleep(500);
       if (mine === lyricsRequest) found = await api('GET', url);
     }
     if (mine !== lyricsRequest) return;
-    if (found.status === 'none') setLyrics(null, 'No lyrics found. You can search for them below.');
+    if (found.status === 'none') setLyrics(null, 'No lyrics found. You can search for them in the lyrics options.');
     else setLyrics(found);
   } catch (e) {
     if (mine === lyricsRequest) setLyrics(null, e.message);
   }
 }
 
-function setLyrics(value, note = '') {
+function setLyrics(value, note = '', loading = false) {
   lyrics = value;
-  $('lyrics').hidden = !lyricsOn();
+  $('lyrics').classList.toggle('loading', loading);
+  $('lines').hidden = $('lyrics-note').hidden = !lyricsOn();
+  $('lyrics-switch').setAttribute('aria-pressed', lyricsOn());
+  $('lyrics-switch').title = lyricsOn() ? 'Hide the lyrics' : 'Show the lyrics';
+  $('lyrics-switch').setAttribute('aria-label', $('lyrics-switch').title);
   $('lyrics-tools').hidden = !lyricsOn();
-  $('lyrics-note').textContent = value?.timing === 'unsure' && value.lines.length ? 'The timing may be off for this recording. You can move it below.' : note;
-  $('lyrics-source').textContent = value ? `Lyrics: ${value.track} – ${value.artist}` : 'Lyrics options';
+  $('lyrics-note').textContent = value?.timing === 'unsure' && value.lines.length ? 'The timing may be off for this recording. You can move it in the lyrics options.' : note;
+  $('source-text').textContent = value ? `Lyrics: ${value.track} – ${value.artist}` : 'Lyrics options';
   $('timing').hidden = !value?.lines.length;
   $('lines').classList.toggle('plain', !!value && !value.lines.length);
   $('lines').replaceChildren();
   shown = null;
+  reading = false;
   if (value && !value.lines.length) $('lines').textContent = value.plain; // no times known: just show the words
   if (value?.lines.length) $('timing-text').textContent = `Moved ${value.offset < 0 ? '−' : '+'}${Math.abs(value.offset).toFixed(1)} s`;
   makeCaptions();
@@ -325,27 +569,61 @@ function makeCaptions() {
 }
 
 function drawLines() {
-  if (!lyrics?.lines.length) return;
+  if (!lyrics?.lines.length || (!player.readyState && shown !== null)) return; // stays put while a new key loads
   const { lines, offset } = lyrics;
   const time = player.currentTime - offset + LEAD;
   let now = -1;
   while (now + 1 < lines.length && lines[now + 1].t <= time) now++;
   if (now === shown) return;
   shown = now;
-  const singing = now >= 0 && lines[now].text;
-  const coming = lines.slice(now + 1).filter((l) => l.text).slice(0, singing ? LINES - 1 : LINES);
-  const texts = singing ? [lines[now], ...coming] : coming;
+  const singing = now >= 0 && !!lines[now].text;
+  const mark = singing ? 'now sung' : 'now';
   const box = $('lines');
-  box.replaceChildren(...texts.map(({ text }, i) => {
-    const p = document.createElement('p');
-    p.textContent = text;
-    if (i === 0) p.className = singing ? 'now sung' : 'now';
-    return p;
-  }));
-  // Long lines wrap, so leave out what no longer fits rather than cutting it in half.
-  while (box.children.length > 1 && box.scrollHeight > box.clientHeight) box.lastChild.remove();
+  if (!box.children.length) box.replaceChildren(...lines.map(lineOf));
+  const next = singing ? now : lines.findIndex((l, i) => i > now && l.text);
+  [...box.children].forEach((p, i) => { p.className = i === next ? mark : ''; });
+  if (!reading) toCurrentLine();
 }
-(function follow() { drawLines(); requestAnimationFrame(follow); })();
+function lineOf({ t, text }) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  p.hidden = !text; // a pause in the singing
+  p.onclick = () => {
+    clearTimeout(readingTimer);
+    reading = false; // chosen, so follow the song again
+    goTo(t + lyrics.offset);
+    toCurrentLine();
+  };
+  return p;
+}
+function toCurrentLine(behavior = glide()) {
+  const box = $('lines'), p = box.querySelector('.now');
+  if (p) box.scrollTo({ top: p.offsetTop - (box.clientHeight - p.offsetHeight) / 2, behavior });
+}
+
+// Someone looking through the lyrics is left alone until they have stopped for a moment.
+const READING_MS = 3000;
+let reading = false;
+let held = false; // a finger is resting on the lyrics
+let readingTimer;
+function keepReading() {
+  clearTimeout(readingTimer);
+  if (held) return;
+  readingTimer = setTimeout(() => {
+    reading = false;
+    toCurrentLine();
+  }, READING_MS);
+}
+for (const e of ['touchstart', 'mousedown', 'wheel', 'keydown']) $('lines').addEventListener(e, () => {
+  reading = true;
+  if (e === 'touchstart') held = true;
+  keepReading();
+}, { passive: true });
+for (const e of ['touchend', 'touchcancel']) $('lines').addEventListener(e, () => { held = false; keepReading(); });
+$('lines').addEventListener('scroll', () => { if (reading) keepReading(); }); // still gliding after a flick
+new ResizeObserver(() => { if (!reading) toCurrentLine('instant'); }).observe($('lines'));
+
+(function follow() { drawLines(); drawPlayhead(); requestAnimationFrame(follow); })();
 player.addEventListener('timeupdate', drawLines); // keeps going when the page is in the background
 
 async function moveLyrics(by) {
@@ -386,20 +664,17 @@ $('lyrics-form').onsubmit = async (e) => {
 
 // ---------- Controls ----------
 
-$('tonic').append(...NOTES.map((n, i) => new Option(n, i)));
-$('tonic').onchange = correctKey;
-$('mode').onchange = correctKey;
-$('down').onclick = () => setShift(shift - 1);
-$('up').onclick = () => setShift(shift + 1);
-$('reset').onclick = () => setShift(0);
+$('pick-key').onchange = (e) => setShift(Number(e.target.value));
+$('down').onclick = () => pressKey(shift - 1);
+$('up').onclick = () => pressKey(shift + 1);
+$('reset').onclick = () => pressKey(0);
 $('save-mp3').onclick = (e) => saveAs(e.target, 'mp3');
 $('save-video').onclick = (e) => saveAs(e.target, 'play');
 $('delete').onclick = () => remove(current);
 for (const r of document.querySelectorAll('[name=style]')) r.onchange = () => shift && play();
-if (localStorage.getItem('lyrics') === 'off') document.querySelector('[name=lyrics][value=off]').checked = true;
-for (const r of document.querySelectorAll('[name=lyrics]')) r.onchange = () => {
-  localStorage.setItem('lyrics', r.value);
-  if (r.value === 'on' && !lyrics) loadLyrics();
+$('lyrics-switch').onclick = () => {
+  localStorage.setItem('lyrics', lyricsOn() ? 'off' : 'on');
+  if (lyricsOn() && !lyrics) loadLyrics();
   else setLyrics(lyrics);
 };
 for (const r of document.querySelectorAll('[name=vocals]')) r.onchange = () => {
@@ -424,20 +699,5 @@ $('access-form').onsubmit = async (e) => {
   }
 };
 
-// Laid out from F# to F, which puts C exactly in the middle.
-let whites = 0;
-NOTES.forEach((_, i) => {
-  const note = transpose(6, i);
-  const name = NOTES[note];
-  const key = document.createElement('button');
-  const black = name.includes('#');
-  key.className = black ? 'black' : 'white';
-  key.dataset.note = note;
-  key.append(name, document.createElement('small'));
-  if (black) key.style.left = `${(whites / 7) * 100}%`;
-  else whites++;
-  key.onclick = () => setShift(shortestShift(current.key.tonic, note));
-  $('piano').append(key);
-});
-
 refresh();
+drawPlace();

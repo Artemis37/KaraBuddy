@@ -39,7 +39,7 @@ test('visitors need the password; the right one lets them in', async (t) => {
   const front = await fetch(`${app.online}/`, { redirect: 'manual' });
   assert.deepEqual([front.status, front.headers.get('location')], [303, '/login']);
   assert.equal((await fetch(`${app.online}/login`)).status, 200);
-  for (const [method, url] of [['GET', '/api/songs'], ['POST', '/api/songs?name=x'], ['POST', '/api/songs/link'], ['DELETE', '/api/songs/x'], ['GET', '/media/x/base.mp4'], ['GET', '/app.js']]) {
+  for (const [method, url] of [['GET', '/api/songs'], ['POST', '/api/songs?name=x'], ['POST', '/api/songs/link'], ['DELETE', '/api/songs/x'], ['GET', '/media/x/base.mp4'], ['GET', '/app.js'], ['GET', '/home.js']]) {
     assert.equal((await fetch(app.online + url, { method })).status, 401, `${method} ${url}`);
   }
 
