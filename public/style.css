@@ -173,8 +173,8 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
 @property --keys { syntax: '<length>'; inherits: true; initial-value: 0px; } /* home.js reads it in pixels */
 .home { --keys: clamp(84px, 16vh, 150px); }
 .home aside { background: radial-gradient(90% 60% at 50% 100%, #1d4a4d, transparent), linear-gradient(#081719, #10272b); }
-.home aside > :not(#lights) { position: relative; }
-.home #lights { display: block; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
+.home aside { isolation: isolate; }
+.home #lights { display: block; position: absolute; z-index: -1; /* behind everything, or it catches the taps */ inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
 .home #hero { display: block; }
 #headline { font: 700 var(--big)/.98 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.035em; }
 #headline span { display: inline-block; white-space: nowrap; }
