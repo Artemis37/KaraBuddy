@@ -12,6 +12,7 @@ test('the song name is found inside a typical video title', () => {
   assert.equal(searchTerms('MỘT BÀI HÁT - CA SĨ A | Một Chương Trình - The Show 2026')[0], 'MỘT BÀI HÁT CA SĨ A');
   assert.ok(searchTerms('MỘT BÀI HÁT - CA SĨ A | The Show 2026').includes('MỘT BÀI HÁT'));
   assert.equal(searchTerms('[Karaoke] Bài Hát Kia (Tone Nữ) | Beat Chuẩn HD')[0], 'Bài Hát Kia');
+  assert.ok(searchTerms('CA SĨ A | BÀI HÁT KIA | OFFICIAL MUSIC VIDEO').includes('BÀI HÁT KIA'));
   assert.equal(searchTerms('Artist B - Some Song (Official Music Video) 4K')[0], 'Artist B Some Song');
 });
 
@@ -21,6 +22,11 @@ test('the right song is picked, preferring timed lyrics, and accents may differ'
   const title = 'MỘT BÀI HÁT - CA SĨ A | The Show 2026';
   assert.equal(pickBest([hit(1, 'Một Bài', 'X', 200), hit(2, 'Mot Bai Hat', 'Ca Si A', 200, false), hit(3, 'Một Bài Hát (Live)', 'Ca Sĩ A', 260), hit(4, 'Một Bài Hát', 'Ai Đó', 205)], title, 210).id, 3);
   assert.equal(pickBest([hit(4, 'Some Song', 'Someone', 180), hit(5, 'Some Song', 'Artist B', 200)], 'Artist B - Some Song', 199).id, 5);
+});
+
+test('channels that write the artist first are understood', () => {
+  const results = [hit(1, 'Chuyện Khác', 'Ca Sĩ A', 200), hit(2, 'Bài Hát Kia', 'Ca Si A', 230)];
+  assert.equal(pickBest(results, 'CA SĨ A | BÀI HÁT KIA | OFFICIAL MUSIC VIDEO', 233).id, 2);
 });
 
 test('a different song is never picked just because something was found', () => {

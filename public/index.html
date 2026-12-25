@@ -50,6 +50,10 @@
 
     <section id="stage" hidden>
       <video id="player" controls playsinline></video>
+      <section id="lyrics" aria-label="Lyrics" hidden>
+        <div id="lines"></div>
+        <p id="lyrics-note" class="quiet" role="status"></p>
+      </section>
       <div id="working" role="status" hidden><span id="working-text"></span><progress id="working-bar" max="1"></progress></div>
       <p id="play-error" class="error" role="alert" hidden></p>
 
@@ -74,11 +78,32 @@
         <div id="piano" role="group" aria-label="Pick a key"></div>
       </div>
 
+      <details id="lyrics-tools" hidden>
+        <summary id="lyrics-source"></summary>
+        <div class="tools">
+          <div id="timing">
+            <span id="timing-text"></span>
+            <button id="earlier">Show earlier</button>
+            <button id="later">Show later</button>
+          </div>
+          <form id="lyrics-form">
+            <label for="lyrics-query">Wrong lyrics? Search by song and artist</label>
+            <div class="row"><input id="lyrics-query" type="text" maxlength="200" required><button>Search</button></div>
+          </form>
+          <ul id="lyrics-results"></ul>
+        </div>
+      </details>
+
       <footer>
         <fieldset>
           <legend>Vocals</legend>
           <label><input type="radio" name="vocals" value="on" checked><span>On</span></label>
           <label title="Takes a little while the first time"><input type="radio" name="vocals" value="off"><span>Off</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Lyrics</legend>
+          <label><input type="radio" name="lyrics" value="on" checked><span>On</span></label>
+          <label><input type="radio" name="lyrics" value="off"><span>Off</span></label>
         </fieldset>
         <fieldset>
           <legend>Sound</legend>

@@ -10,7 +10,7 @@
 body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: clamp(230px, 24vw, 300px) minmax(0, 1fr); background: var(--room); color: var(--ivory); }
 h1, h2, p, ul { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
-button, select, input[type=url], input[type=password] { min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); padding: 0 14px; }
+button, select, input[type=url], input[type=password], input[type=text] { min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); padding: 0 14px; }
 button { cursor: pointer; }
 button:hover:not(:disabled), select:hover { border-color: var(--soft); }
 button:disabled { opacity: .45; cursor: default; }
@@ -54,8 +54,29 @@ main { padding: 28px clamp(16px, 3vw, 44px); min-width: 0; }
 #welcome { min-height: 70vh; display: grid; align-content: center; gap: 10px; color: var(--soft); }
 #welcome .big { font: 600 clamp(34px, 5vw, 60px)/1.1 "Segoe UI Variable Display", "Segoe UI", sans-serif; color: var(--ivory); }
 #stage { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
-video { width: 100%; height: min(50vh, 551px); background: #000; border-radius: 8px; display: block; }
+video { width: 100%; height: min(44vh, 551px); background: #000; border-radius: 8px; display: block; }
 video.audio { height: 54px; background: none; }
+/* Fixed height: long lines must not push the piano around while someone is singing. */
+#lines { display: grid; gap: 4px; align-content: start; text-align: center; height: 158px; overflow: hidden; }
+#lines p { overflow-wrap: anywhere; color: var(--soft); font-size: 15px; line-height: 1.35; }
+#lines .now { color: var(--ivory); font: 600 21px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+#lines .now.sung { color: var(--accent); }
+#lines.plain { height: auto; max-height: 230px; overflow-y: auto; white-space: pre-line; font-size: 15px; line-height: 1.5; }
+#lyrics-note { text-align: center; }
+#lyrics-note:empty { display: none; }
+#lyrics-tools { font-size: 14px; }
+#lyrics-tools summary { cursor: pointer; color: var(--soft); overflow-wrap: anywhere; }
+.tools { display: grid; gap: 14px; padding: 12px 0 4px; max-width: 560px; }
+#timing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#timing span { margin-right: 6px; }
+#lyrics-form { display: grid; gap: 6px; }
+#lyrics-form .row { flex-wrap: nowrap; }
+#lyrics-form input { flex: 1; min-width: 0; }
+#lyrics-results { list-style: none; padding: 0; }
+#lyrics-results button { width: 100%; min-height: 0; padding: 8px 10px; text-align: left; background: none; border-color: transparent; }
+#lyrics-results button:hover { background: var(--raised); }
+#lyrics-results small { display: block; color: var(--soft); }
+
 #working { display: flex; align-items: center; gap: 14px; font-size: 14px; }
 #working progress { flex: 1; }
 progress { appearance: none; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--raised); }
@@ -108,6 +129,7 @@ footer .row { margin-left: auto; }
   #welcome { min-height: 0; padding: 20px 0; }
   video { height: auto; aspect-ratio: 16 / 9; }
   video.audio { aspect-ratio: auto; }
+  #lines { height: 176px; }
   #piano { height: 150px; margin: 0 5.5%; }
   footer .row { margin-left: 0; }
   #piano .black { width: 11%; font-size: 13px; }

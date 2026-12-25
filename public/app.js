@@ -142,10 +142,13 @@ function open(id) {
   drawList();
   drawKeys();
   play({ from: 0 });
+  loadLyrics();
 }
 
 function close() {
   request++;
+  lyricsRequest++;
+  lyrics = null;
   current = null;
   player.pause();
   player.removeAttribute('src');
@@ -258,6 +261,129 @@ async function correctKey() {
   drawList();
 }
 
+// ---------- Lyrics ----------
+
+const LINES = 6; // on screen at once, as far as they fit
+let lyrics = null;
+let lyricsRequest = 0;
+let shown = null; // index of the line on screen, so the page only changes when the line does
+const LEAD = 0.25; // seconds: singers need the line just before they sing it
+const lyricsOn = () => picked('lyrics') === 'on';
+
+// The same lines as captions, used in full screen where the page itself is hidden.
+const captions = player.addTextTrack('captions', 'Lyrics');
+captions.mode = 'hidden';
+const inFullScreen = () => { captions.mode = document.fullscreenElement === player && lyricsOn() ? 'showing' : 'hidden'; };
+document.addEventListener('fullscreenchange', inFullScreen);
+
+async function loadLyrics(start = (url) => api('GET', url)) {
+  if (!lyricsOn()) return setLyrics(null);
+  $('lyrics-results').replaceChildren();
+  $('lyrics-query').value = '';
+  const mine = ++lyricsRequest, { id } = current;
+  const url = `/api/songs/${id}/lyrics`;
+  setLyrics(null, 'Finding the lyrics…');
+  try {
+    let found = await start(url);
+    while (mine === lyricsRequest && found.status === 'working') {
+      setLyrics(null, found.stage === 'timing' ? 'Matching the lyrics to the singing…' : 'Finding the lyrics…');
+      await sleep(500);
+      if (mine === lyricsRequest) found = await api('GET', url);
+    }
+    if (mine !== lyricsRequest) return;
+    if (found.status === 'none') setLyrics(null, 'No lyrics found. You can search for them below.');
+    else setLyrics(found);
+  } catch (e) {
+    if (mine === lyricsRequest) setLyrics(null, e.message);
+  }
+}
+
+function setLyrics(value, note = '') {
+  lyrics = value;
+  $('lyrics').hidden = !lyricsOn();
+  $('lyrics-tools').hidden = !lyricsOn();
+  $('lyrics-note').textContent = value?.timing === 'unsure' && value.lines.length ? 'The timing may be off for this recording. You can move it below.' : note;
+  $('lyrics-source').textContent = value ? `Lyrics: ${value.track} – ${value.artist}` : 'Lyrics options';
+  $('timing').hidden = !value?.lines.length;
+  $('lines').classList.toggle('plain', !!value && !value.lines.length);
+  $('lines').replaceChildren();
+  shown = null;
+  if (value && !value.lines.length) $('lines').textContent = value.plain; // no times known: just show the words
+  if (value?.lines.length) $('timing-text').textContent = `Moved ${value.offset < 0 ? '−' : '+'}${Math.abs(value.offset).toFixed(1)} s`;
+  makeCaptions();
+  drawLines();
+}
+
+function makeCaptions() {
+  captions.mode = 'hidden'; // cues can't be changed while the track is off
+  for (const cue of [...captions.cues]) captions.removeCue(cue);
+  lyrics?.lines.forEach(({ t, text }, i) => {
+    const from = Math.max(0, t + lyrics.offset - LEAD), to = (lyrics.lines[i + 1]?.t ?? t + 6) + lyrics.offset - LEAD;
+    if (text && to > from) captions.addCue(new VTTCue(from, to, text));
+  });
+  inFullScreen();
+}
+
+function drawLines() {
+  if (!lyrics?.lines.length) return;
+  const { lines, offset } = lyrics;
+  const time = player.currentTime - offset + LEAD;
+  let now = -1;
+  while (now + 1 < lines.length && lines[now + 1].t <= time) now++;
+  if (now === shown) return;
+  shown = now;
+  const singing = now >= 0 && lines[now].text;
+  const coming = lines.slice(now + 1).filter((l) => l.text).slice(0, singing ? LINES - 1 : LINES);
+  const texts = singing ? [lines[now], ...coming] : coming;
+  const box = $('lines');
+  box.replaceChildren(...texts.map(({ text }, i) => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (i === 0) p.className = singing ? 'now sung' : 'now';
+    return p;
+  }));
+  // Long lines wrap, so leave out what no longer fits rather than cutting it in half.
+  while (box.children.length > 1 && box.scrollHeight > box.clientHeight) box.lastChild.remove();
+}
+(function follow() { drawLines(); requestAnimationFrame(follow); })();
+player.addEventListener('timeupdate', drawLines); // keeps going when the page is in the background
+
+async function moveLyrics(by) {
+  const mine = lyrics;
+  const offset = Math.round((mine.offset + by) * 10) / 10;
+  setLyrics({ ...mine, offset, timing: 'you' });
+  try {
+    await api('PATCH', `/api/songs/${current.id}/lyrics`, { offset });
+  } catch (e) {
+    $('lyrics-note').textContent = e.message;
+  }
+}
+$('earlier').onclick = () => moveLyrics(-0.5);
+$('later').onclick = () => moveLyrics(0.5);
+
+$('lyrics-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const list = $('lyrics-results');
+  list.textContent = 'Searching…';
+  try {
+    const results = await api('GET', `/api/lyrics?${new URLSearchParams({ q: $('lyrics-query').value })}`);
+    if (!results.length) list.textContent = 'Nothing found. Try only the song name.';
+    else list.replaceChildren(...results.map((r) => {
+      const li = document.createElement('li'), button = document.createElement('button'), note = document.createElement('small');
+      note.textContent = `${r.artist}, ${Math.floor(r.duration / 60)}:${String(Math.round(r.duration % 60)).padStart(2, '0')}${r.synced ? '' : ', words only'}`;
+      button.append(r.track, note);
+      button.onclick = () => {
+        list.replaceChildren();
+        loadLyrics((url) => api('POST', url, { choice: r.id }));
+      };
+      li.append(button);
+      return li;
+    }));
+  } catch (err) {
+    list.textContent = err.message;
+  }
+};
+
 // ---------- Controls ----------
 
 $('tonic').append(...NOTES.map((n, i) => new Option(n, i)));
@@ -270,6 +396,12 @@ $('save-mp3').onclick = (e) => saveAs(e.target, 'mp3');
 $('save-video').onclick = (e) => saveAs(e.target, 'play');
 $('delete').onclick = () => remove(current);
 for (const r of document.querySelectorAll('[name=style]')) r.onchange = () => shift && play();
+if (localStorage.getItem('lyrics') === 'off') document.querySelector('[name=lyrics][value=off]').checked = true;
+for (const r of document.querySelectorAll('[name=lyrics]')) r.onchange = () => {
+  localStorage.setItem('lyrics', r.value);
+  if (r.value === 'on' && !lyrics) loadLyrics();
+  else setLyrics(lyrics);
+};
 for (const r of document.querySelectorAll('[name=vocals]')) r.onchange = () => {
   localStorage.setItem(`vocals:${current.id}`, r.value);
   play();

@@ -25,6 +25,14 @@ If YouTube links stop working, update yt-dlp: `winget upgrade yt-dlp.yt-dlp`
 
 Only download videos you have the right to; YouTube's terms generally don't allow downloading.
 
+## Lyrics
+
+When you open a song, KaraBuddy looks up its lyrics on [lrclib.net](https://lrclib.net), a free community database, and shows them in time with the music. Only the song's name is sent.
+
+Lyrics are usually timed for the studio recording. For live or TV versions, KaraBuddy listens for where the singer comes in and moves the lyrics to match. This also removes the vocals in the background. If the timing or the song is wrong, open the line that starts with "Lyrics:" to move them or search again.
+
+The words belong to their writers: fine for singing along at home, but don't republish them.
+
 ## Internet access
 
 KaraBuddy can be reached from anywhere through [Tailscale Funnel](https://tailscale.com/kb/1223/funnel), always behind a password.

@@ -230,3 +230,17 @@ test('no lyrics, or no internet, is said plainly and can be tried again', async 
   const found = (await lyrics(song.id)).body; // works even without the vocal tool, just untimed for this recording
   assert.deepEqual([found.status, found.offset, found.timing], ['ready', 0, 'unsure']);
 });
+
+test('quick clicks on timing and key are all saved without colliding', async (t) => {
+  const dir = tempDir();
+  const { site } = lyricsSite();
+  const app = await start(t, path.join(dir, 'data'), [path.join(dir, 'missing.exe')], site);
+  const { id } = await app.settled((await app.add(makeAudio(path.join(dir, 'a.mp3')), 'My Song.mp3')).id);
+  await app.until(async () => (await app.call('GET', `/api/songs/${id}/lyrics`)).body.status === 'ready');
+  const clicks = Array.from({ length: 12 }, (_, i) => [
+    app.call('PATCH', `/api/songs/${id}/lyrics`, { offset: i / 2 }),
+    app.call('PATCH', `/api/songs/${id}`, { tonic: i, mode: 'major' }),
+  ]).flat();
+  assert.deepEqual([...new Set((await Promise.all(clicks)).map((r) => r.status))], [200]);
+  assert.equal((await app.call('GET', `/api/songs/${id}/lyrics`)).body.timing, 'you');
+});
