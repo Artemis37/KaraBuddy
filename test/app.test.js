@@ -5,7 +5,7 @@ import path from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createApp } from '../lib/app.js';
 import { createMedia } from '../lib/media.js';
-import { tempDir, makeAudio, makeVideo, makeSungVideo, makeSungAudio, samplesOf, frequency, level } from './helpers.js';
+import { tempDir, makeAudio, makeVideo, makeSungVideo, makeSungAudio, samplesOf, frequency, level, onset } from './helpers.js';
 
 const fake = [process.execPath, path.join(import.meta.dirname, 'fake-ytdlp.js')];
 
@@ -60,6 +60,43 @@ test('upload a video, move it up 3 semitones, play and save it', async (t) => {
   const file = path.join(dir, 'saved.mp3');
   writeFileSync(file, Buffer.from(await saved.arrayBuffer()));
   assert.ok(Math.abs(frequency(samplesOf(file), 1.5, 3.5) - 523.25) < 2);
+});
+
+test('a video song can be played as sound only, in every key, with the same sound', async (t) => {
+  const dir = tempDir();
+  const data = path.join(dir, 'data');
+  const app = await start(t, data);
+  const { id } = await app.settled((await app.add(makeVideo(path.join(dir, 'a.mp4')), 'a.mp4')).id);
+  const media = createMedia();
+  const fetched = async ({ url }) => {
+    const file = path.join(dir, `got-${path.basename(url)}`);
+    writeFileSync(file, Buffer.from(await (await fetch(app.origin + url)).arrayBuffer()));
+    return { file, hasVideo: (await media.probe(file)).hasVideo };
+  };
+  // Made after the video (0, 3), before it (-2), and with nothing to start from but the song.
+  for (const [semitones, order] of [[0, ['play', 'sound']], [3, ['play', 'sound']], [-2, ['sound', 'play']]]) {
+    const got = {};
+    for (const format of order) got[format] = await fetched(await app.version(id, { semitones, format }));
+    assert.deepEqual([got.play.hasVideo, got.sound.hasVideo], [true, false]);
+    const [video, sound] = [samplesOf(got.play.file), samplesOf(got.sound.file)];
+    assert.ok(Math.abs(onset(video) - onset(sound)) < 0.005, `${semitones}: ${onset(video)} and ${onset(sound)}`);
+    assert.ok(Math.abs(frequency(video, 1.5, 3.5) - frequency(sound, 1.5, 3.5)) < 0.5);
+  }
+
+  const audio = await app.settled((await app.add(makeAudio(path.join(dir, 'b.mp3')), 'b.mp3')).id);
+  const [play, sound] = [await app.version(audio.id, { semitones: 0 }), await app.version(audio.id, { semitones: 0, format: 'sound' })];
+  assert.equal(sound.url, play.url, 'a song without video needs no second file');
+});
+
+test('saving a video goes on while other keys are tried', async (t) => {
+  const dir = tempDir();
+  const app = await start(t, path.join(dir, 'data'));
+  const { id } = await app.settled((await app.add(makeVideo(path.join(dir, 'a.mp4')), 'a.mp4')).id);
+  const [saved, played] = await Promise.all([
+    app.version(id, { semitones: 1, format: 'video' }), app.version(id, { semitones: 2, format: 'sound' }),
+  ]);
+  assert.match(saved.url, /\+1\.mp4$/);
+  assert.match(played.url, /\+2\.m4a$/);
 });
 
 test('add a song from a YouTube link; a bad link is refused immediately', async (t) => {

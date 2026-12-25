@@ -15,7 +15,7 @@ Double-click `start.bat`. Your browser opens at http://localhost:3737. Keep the 
 3. Turn **Vocals** off for karaoke. This takes a little while the first time for each song, then is quick.
 4. Save the result as MP3 or video.
 
-**Sound diagram:** the button on the video switches between the video and a diagram of the sound. Click anywhere on the diagram to jump there. Songs without video always show it.
+**Sound diagram:** the button on the video switches between the video and a diagram of the sound. Click anywhere on the diagram to jump there. Songs without video always show it. While the diagram is on, only the sound is loaded, which saves data on slow or mobile internet. The choice is remembered on each device.
 
 **Sound:** "Clear drums" suits most songs. Try "Smooth notes" for slow songs or big changes.
 
@@ -37,7 +37,7 @@ Only download videos you have the right to; YouTube's terms generally don't allo
 
 ## Lyrics
 
-Click a line to jump to 1 second before it, so you can come in on time. If the timing of a song is wrong, turn **Lyrics timing** off: you then get just the words, to scroll yourself. The small button at the bottom left of the lyrics hides or shows them.
+Click a line to jump to 2 seconds before it, so you can come in on time. If the timing of a song is wrong, turn **Lyrics timing** off: you then get just the words, to scroll yourself. The small button at the bottom left of the lyrics hides or shows them.
 
 When you open a song, KaraBuddy looks up its lyrics on [lrclib.net](https://lrclib.net), a free community database, and shows them in time with the music. Only the song's name is sent.
 

@@ -308,13 +308,14 @@ async function loadPeaks(id) {
   return peaksOf.get(id);
 }
 
-/** Video or diagram. Songs without video always show the diagram. */
+/** Songs without video always show the diagram. With the diagram, only the sound is loaded, to save data. */
+const showsDiagram = () => !current.hasVideo || localStorage.getItem('view') === 'wave';
 function drawView() {
-  const audio = !current.hasVideo, diagram = audio || localStorage.getItem('view') === 'wave';
+  const audio = !current.hasVideo, diagram = showsDiagram();
   $('view').classList.toggle('audio', audio);
   $('view').classList.toggle('wave', diagram);
   $('switch').hidden = audio;
-  $('switch').title = diagram ? 'Show the video' : 'Show the sound diagram';
+  $('switch').title = diagram ? 'Show the video' : 'Show the sound diagram and load only the sound (saves data)';
   $('switch').setAttribute('aria-label', $('switch').title);
   drawWave();
   if (diagram) loadWave();
@@ -322,6 +323,7 @@ function drawView() {
 $('switch').onclick = () => {
   localStorage.setItem('view', $('view').classList.contains('wave') ? 'video' : 'wave');
   drawView();
+  play();
 };
 
 async function loadWave() {
@@ -457,6 +459,7 @@ const choice = () => ({ semitones: shift, style: picked('style'), vocals: picked
 
 function open(id) {
   waitingFor = null;
+  arriving = null;
   prepare(null);
   current = songs.find((s) => s.id === id);
   const saved = Number(localStorage.getItem(`shift:${id}`));
@@ -486,6 +489,7 @@ function close() {
   request++;
   lyricsRequest++;
   lyrics = null;
+  arriving = null;
   current = null;
   prepare(null);
   player.pause();
@@ -708,6 +712,15 @@ async function makeVersion(id, want, onProgress, alive = () => true) {
 }
 
 /** Switch the player to the chosen key. The current sound keeps playing until the new one is ready. */
+let arriving = null; // where to go on, and whether to play, once a new file has started loading
+player.addEventListener('loadedmetadata', () => {
+  if (!arriving) return;
+  const { at, playing } = arriving;
+  arriving = null;
+  player.currentTime = at;
+  if (playing) player.play().catch(() => {});
+});
+
 async function play({ from, wait = 0 } = {}) {
   const mine = ++request;
   const alive = () => mine === request;
@@ -716,20 +729,16 @@ async function play({ from, wait = 0 } = {}) {
   if (!alive()) return;
   const name = $('now-key').textContent;
   try {
-    const url = await makeVersion(current.id, choice(), (p, stage) => {
+    const url = await makeVersion(current.id, { ...choice(), format: showsDiagram() ? 'sound' : 'play' }, (p, stage) => {
       const percent = p ? ` ${Math.round(p * 100)}%` : '';
       prepare({ text: (stage === 'vocals' ? 'Removing vocals, once per song…' : `Preparing ${name}…`) + percent, progress: p });
     }, alive);
     if (!url) return;
     prepare(null);
     if (player.getAttribute('src') === url) return;
-    const at = from ?? player.currentTime;
-    const wasPlaying = !player.paused;
+    // On slow internet the file before this one may not have started yet.
+    arriving = { at: from ?? arriving?.at ?? player.currentTime, playing: arriving?.playing || !player.paused };
     player.src = url;
-    player.addEventListener('loadedmetadata', () => {
-      player.currentTime = at;
-      if (wasPlaying) player.play().catch(() => {});
-    }, { once: true });
   } catch (e) {
     if (!alive()) return;
     prepare(null);
@@ -764,7 +773,7 @@ let timed = false; // lines follow the song and can be pressed; otherwise only t
 let shown = null; // what is marked on screen, so the page only changes when that does
 let chosen = null; // index of a pressed line, marked during the moment before it starts
 const LEAD = 0.25; // seconds: singers need the line just before they sing it
-const GET_READY = 1; // seconds of song before a line someone jumps to, so they can come in on time
+const GET_READY = 2; // seconds of song before a line someone jumps to, so they can come in on time
 const lyricsOn = () => localStorage.getItem('lyrics') !== 'off';
 const timingOn = () => localStorage.getItem(`timing:${current.id}`) !== 'off'; // per song: only some are timed wrong
 
@@ -937,7 +946,7 @@ $('down').onclick = () => pressKey(shift - 1);
 $('up').onclick = () => pressKey(shift + 1);
 $('reset').onclick = () => pressKey(0);
 $('save-mp3').onclick = (e) => saveAs(e.target, 'mp3');
-$('save-video').onclick = (e) => saveAs(e.target, 'play');
+$('save-video').onclick = (e) => saveAs(e.target, 'video');
 $('delete').onclick = () => remove(current);
 for (const r of document.querySelectorAll('[name=style]')) r.onchange = () => shift && play();
 for (const r of document.querySelectorAll('[name=timing]')) r.onchange = () => {
