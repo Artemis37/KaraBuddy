@@ -1,0 +1,53 @@
+# KaraBuddy
+
+Play a karaoke track in any key, at its original speed. Runs on your own computer.
+
+## Start
+
+Double-click `start.bat`. Your browser opens at http://localhost:3737. Keep the black window open while you sing.
+
+## Use
+
+1. Paste a YouTube link, or drop in an MP3 or MP4.
+2. Click the key you want on the piano, or use − and +. The green mark is the original key.
+3. Turn **Vocals** off for karaoke. This takes a little while the first time for each song, then is quick.
+4. Save the result as MP3 or video.
+
+If the detected key is wrong, correct it next to the title. That only changes the labels, not the sound.
+
+**Sound:** "Clear drums" suits most songs. Try "Smooth notes" for slow songs or big changes.
+
+## Needs
+
+Node.js 20+, FFmpeg (with Rubber Band) and yt-dlp, all available as commands. There are no packages to install.
+
+If YouTube links stop working, update yt-dlp: `winget upgrade yt-dlp.yt-dlp`
+
+Only download videos you have the right to; YouTube's terms generally don't allow downloading.
+
+## Internet access
+
+KaraBuddy can be reached from anywhere through [Tailscale Funnel](https://tailscale.com/kb/1223/funnel), always behind a password.
+
+1. On this computer, open KaraBuddy and set a password under **Internet password**.
+2. Turn on: `tailscale funnel --bg 3738`
+3. See the address: `tailscale funnel status`
+4. Turn off: `tailscale funnel reset`
+
+Always use port **3738**. Port 3737 is for this computer and has no password, so never share that one. Anyone with the password can add, change and delete songs. KaraBuddy and the computer must be running.
+
+## Vocal removal
+
+Uses [Demucs](https://github.com/adefossez/demucs) on your graphics card (or, slowly, the processor). To install or repair it, run `setup-vocals.bat`: it downloads a few GB from GitHub, PyTorch, PyPI and Hugging Face into the `vocal-tool` folder. After that it works offline. Delete `vocal-tool` to uninstall.
+
+Demucs itself is MIT-licensed, but its authors say the licence of the trained model is unclear. Check that before selling or distributing anything built on it.
+
+## Good to know
+
+- Songs are kept in the `songs` folder. Delete them from the app to free space.
+- Shifting can't turn major into minor. Changes of more than about 4 semitones sound less natural.
+- Vocal removal is done by AI, so faint traces of the voice or backing singers can remain. A real instrumental is always cleaner.
+
+## Development
+
+`npm test` runs the tests. `server.js` starts the app; `lib/` holds the server, audio and key detection; `public/` holds the page.

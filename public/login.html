@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>KaraBuddy</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+  <form method="post" action="/login">
+    <h1><img src="/icon.svg" alt="" width="28" height="28">KaraBuddy</h1>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button>Come in</button>
+    <p id="wrong" class="error" role="alert" hidden>That password isn't right.</p>
+    <p id="wait" class="error" role="alert" hidden>Too many wrong tries. Wait 10 minutes, then try again.</p>
+  </form>
+  <script>
+    const note = document.getElementById(location.search.slice(1) || 'none');
+    if (note?.classList.contains('error')) note.hidden = false;
+  </script>
+</body>
+</html>

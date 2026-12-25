@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KaraBuddy</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside>
+    <h1><img src="/icon.svg" alt="" width="28" height="28">KaraBuddy</h1>
+
+    <form id="link-form">
+      <label for="link">Add from YouTube</label>
+      <div class="row">
+        <input id="link" type="url" placeholder="Paste a link" autocomplete="off" required>
+        <button>Add</button>
+      </div>
+    </form>
+    <label class="file">
+      <input id="file" type="file" accept="audio/*,video/*" multiple>
+      <span><b>Choose MP3 or MP4</b> or drop it anywhere</span>
+    </label>
+    <p id="add-error" class="error" role="alert" hidden></p>
+
+    <h2>Songs</h2>
+    <ul id="songs"></ul>
+    <p id="no-songs" class="quiet">Songs you add appear here.</p>
+
+    <details id="online" hidden>
+      <summary>Internet password</summary>
+      <form id="access-form">
+        <label for="new-password">Visitors from the internet must enter this. At least 10 characters.</label>
+        <div class="row">
+          <input id="new-password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
+          <button>Save</button>
+        </div>
+        <p id="access-note" class="quiet" role="status"></p>
+      </form>
+    </details>
+  </aside>
+
+  <main>
+    <section id="welcome">
+      <p class="big">Sing it in your key.</p>
+      <p>Add a song, then pick any key on the piano. The speed stays the same.</p>
+    </section>
+
+    <section id="stage" hidden>
+      <video id="player" controls playsinline></video>
+      <div id="working" role="status" hidden><span id="working-text"></span><progress id="working-bar" max="1"></progress></div>
+      <p id="play-error" class="error" role="alert" hidden></p>
+
+      <header>
+        <h2 id="title"></h2>
+        <p id="original">
+          <span id="original-text"></span>
+          <span class="nowrap">
+            <select id="tonic" aria-label="Original key"></select>
+            <select id="mode" aria-label="Major or minor"><option>major</option><option>minor</option></select>
+          </span>
+        </p>
+      </header>
+
+      <div class="console">
+        <div class="stepper">
+          <button id="down" aria-label="One semitone lower">−</button>
+          <output id="now"><strong id="now-key"></strong><span id="now-shift"></span></output>
+          <button id="up" aria-label="One semitone higher">+</button>
+          <button id="reset" class="plain">Back to original</button>
+        </div>
+        <div id="piano" role="group" aria-label="Pick a key"></div>
+      </div>
+
+      <footer>
+        <fieldset>
+          <legend>Vocals</legend>
+          <label><input type="radio" name="vocals" value="on" checked><span>On</span></label>
+          <label title="Takes a little while the first time"><input type="radio" name="vocals" value="off"><span>Off</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Sound</legend>
+          <label title="Drums stay sharp"><input type="radio" name="style" value="punchy" checked><span>Clear drums</span></label>
+          <label title="Held notes stay truest"><input type="radio" name="style" value="smooth"><span>Smooth notes</span></label>
+        </fieldset>
+        <div class="row">
+          <button id="save-mp3">Save MP3</button>
+          <button id="save-video">Save video</button>
+          <button id="delete" class="plain">Delete song</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+  <div id="drop" hidden>Drop to add</div>
+</body>
+</html>

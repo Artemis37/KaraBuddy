@@ -1,0 +1,12 @@
+{
+  "name": "karabuddy",
+  "version": "1.0.0",
+  "description": "Play karaoke tracks in any key",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-timeout=60000 test/app.test.js test/online.test.js test/key.test.js test/lyrics.test.js test/media.test.js test/music.test.js"
+  }
+}

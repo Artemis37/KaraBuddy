@@ -1,0 +1,120 @@
+:root {
+  color-scheme: dark;
+  --room: #10272b; --panel: #0b1d20; --line: #2a474c; --raised: #1b383d;
+  --ivory: #f5efe2; --soft: #a9bfbf; --ebony: #13201f;
+  --accent: #ff8a4c; --home: #63c7b2; --bad: #ffa399;
+  font: 16px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: clamp(230px, 24vw, 300px) minmax(0, 1fr); background: var(--room); color: var(--ivory); }
+h1, h2, p, ul { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button, select, input[type=url], input[type=password] { min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); padding: 0 14px; }
+button { cursor: pointer; }
+button:hover:not(:disabled), select:hover { border-color: var(--soft); }
+button:disabled { opacity: .45; cursor: default; }
+button.plain { background: none; border-color: transparent; color: var(--soft); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.nowrap { white-space: nowrap; }
+.quiet { color: var(--soft); font-size: 14px; }
+.error { color: var(--bad); font-size: 14px; overflow-wrap: anywhere; }
+
+aside { background: var(--panel); padding: 22px 18px; display: flex; flex-direction: column; gap: 14px; height: 100vh; position: sticky; top: 0; overflow-y: auto; }
+aside h1 { font-size: 21px; display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+aside h2 { font-size: 15px; color: var(--soft); font-weight: 600; margin-top: 10px; }
+#link-form label { display: block; font-size: 14px; margin-bottom: 6px; }
+#link-form .row { flex-wrap: nowrap; }
+#link { flex: 1; min-width: 0; }
+.file { cursor: pointer; border: 1px dashed var(--line); border-radius: 6px; padding: 12px 14px; font-size: 14px; color: var(--soft); }
+.file:hover, .file:focus-within { border-color: var(--soft); }
+.file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.file b { color: var(--ivory); font-weight: 600; }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#songs { list-style: none; padding: 0; margin: 0 -8px; }
+#songs button { width: 100%; text-align: left; background: none; border: 0; padding: 9px 8px; min-height: 0; display: block; }
+#songs button:hover { background: var(--room); }
+#songs [aria-current=true] { background: var(--raised); }
+#songs b { font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 15px; }
+#songs small { color: var(--soft); font-size: 13px; }
+#songs .failed small { color: var(--bad); }
+
+#online { margin-top: auto; padding-top: 14px; font-size: 14px; }
+#online summary { cursor: pointer; color: var(--soft); }
+#online form { display: grid; gap: 8px; margin-top: 10px; }
+#online .row { flex-wrap: nowrap; }
+#online input { flex: 1; min-width: 0; }
+
+.login { grid-template-columns: minmax(0, 340px); justify-content: center; align-content: center; padding: 20px; }
+.login form { display: grid; gap: 12px; }
+.login h1 { font-size: 24px; display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+
+main { padding: 28px clamp(16px, 3vw, 44px); min-width: 0; }
+#welcome { min-height: 70vh; display: grid; align-content: center; gap: 10px; color: var(--soft); }
+#welcome .big { font: 600 clamp(34px, 5vw, 60px)/1.1 "Segoe UI Variable Display", "Segoe UI", sans-serif; color: var(--ivory); }
+#stage { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+video { width: 100%; height: min(50vh, 551px); background: #000; border-radius: 8px; display: block; }
+video.audio { height: 54px; background: none; }
+#working { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+#working progress { flex: 1; }
+progress { appearance: none; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--raised); }
+progress::-webkit-progress-bar { background: var(--raised); }
+progress::-webkit-progress-value { background: var(--accent); transition: width .3s linear; }
+progress::-moz-progress-bar { background: var(--accent); }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; }
+header h2 { font-size: 20px; line-height: 1.3; font-weight: 600; flex: 1 1 320px; overflow-wrap: anywhere; }
+#original { font-size: 14px; color: var(--soft); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#original select { min-height: 34px; padding: 0 6px; color: var(--ivory); }
+
+.console { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: center; }
+.stepper { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; text-align: center; row-gap: 6px; }
+#down, #up { height: 52px; padding: 0; font-size: 26px; border-radius: 50%; }
+#now-key { display: block; font: 600 44px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+#now-shift { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#reset { grid-column: 1 / -1; justify-self: center; font-size: 14px; }
+
+#piano { position: relative; height: 172px; margin: 0 4.5%; /* room for F#, which overhangs the left edge */ display: flex; gap: 3px; }
+#piano button { border: 0; border-radius: 0 0 7px 7px; padding: 0 0 10px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-weight: 600; line-height: 1.25; }
+#piano small { font-weight: 400; font-size: 13px; font-variant-numeric: tabular-nums; }
+#piano .white { flex: 1; min-width: 0; height: 100%; background: var(--ivory); color: var(--ebony); }
+#piano .white:hover { background: #fff; }
+#piano .black { position: absolute; top: 0; width: 9.4%; height: 60%; transform: translateX(-50%); background: var(--ebony); color: var(--ivory); z-index: 1; box-shadow: 0 0 0 3px var(--room); }
+#piano .black:hover { background: #29403e; }
+#piano .home { box-shadow: inset 0 -5px 0 var(--home); }
+#piano .black.home { box-shadow: inset 0 -5px 0 var(--home), 0 0 0 3px var(--room); }
+#piano [aria-pressed=true] { background: var(--accent); color: var(--ebony); }
+#piano :focus-visible { z-index: 2; }
+
+footer { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; border-top: 1px solid var(--line); padding-top: 16px; }
+fieldset { border: 0; padding: 0; margin: 0; display: flex; align-items: center; }
+legend { float: left; font-size: 14px; color: var(--soft); padding: 0; margin-right: 12px; }
+fieldset label { cursor: pointer; position: relative; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: block; padding: 8px 14px; font-size: 14px; border: 1px solid var(--line); }
+fieldset label:first-of-type span { border-radius: 6px 0 0 6px; border-right: 0; }
+fieldset label:last-of-type span { border-radius: 0 6px 6px 0; }
+fieldset :checked + span { background: var(--ivory); color: var(--ebony); }
+fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+footer .row { margin-left: auto; }
+#drop { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; font-size: 32px; font-weight: 600; background: rgb(11 29 32 / .92); border: 4px solid var(--accent); pointer-events: none; }
+
+@media (max-width: 800px) {
+  body { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; height: auto; }
+  body:has(#welcome[hidden]) aside { order: 2; }
+  .console { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .stepper { max-width: 320px; width: 100%; margin: 0 auto; }
+  #welcome { min-height: 0; padding: 20px 0; }
+  video { height: auto; aspect-ratio: 16 / 9; }
+  video.audio { aspect-ratio: auto; }
+  #piano { height: 150px; margin: 0 5.5%; }
+  footer .row { margin-left: 0; }
+  #piano .black { width: 11%; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+progress:indeterminate { background: linear-gradient(90deg, var(--raised) 35%, var(--accent) 50%, var(--raised) 65%) 0 / 300% 100%; animation: starting 1.6s linear infinite; }
+progress:indeterminate::-webkit-progress-bar { background: none; }
+progress:indeterminate::-moz-progress-bar { background: none; }
+@keyframes starting { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { progress:indeterminate { animation: none; } }
