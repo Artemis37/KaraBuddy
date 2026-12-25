@@ -110,9 +110,10 @@
       <div class="console">
         <div class="stepper">
           <button id="down" aria-label="One semitone lower">−</button>
-          <div id="now"><div id="key-wheel"><strong id="now-key"></strong><strong id="other-key" aria-hidden="true"></strong></div><span id="now-shift"></span><select id="pick-key" aria-label="Key to sing in"></select><button id="flip" class="plain"><svg viewBox="0 0 12 24" width="12" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9l4-5 4 5M2 15l4 5 4-5"/></svg></button></div>
+          <div id="now"><div id="key-wheel"><strong id="now-key"></strong><strong id="other-key" aria-hidden="true"></strong></div><span id="now-shift"></span><select id="pick-key" aria-label="Key to sing in"></select><button id="flip" class="plain"><svg viewBox="0 0 12 24" width="12" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9l4-5 4 5M2 15l4 5 4-5"/></svg></button><button id="recheck" class="plain" title="Listen again and find the key" aria-label="Listen again and find the key"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6L16.5 7.3M16.5 3v4.3h-4.3"/></svg></button></div>
           <button id="up" aria-label="One semitone higher">+</button>
           <button id="reset" class="plain">Back to original</button>
+          <label id="wrong-key"><span>Wrong key?</span><select id="right-key" aria-label="Wrong key? Choose the original key of this song"></select></label>
         </div>
         <div id="piano" role="group" aria-label="Pick a key"></div>
       </div>

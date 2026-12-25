@@ -469,6 +469,7 @@ function open(id) {
   $('title').textContent = current.title;
   $('stage').hidden = false;
   $('lyrics-tools').open = false;
+  keyNote = '';
   showAllSongs();
   showScreen(0, 'instant');
   showSong();
@@ -506,10 +507,14 @@ function drawKeys() {
   $('other-key').textContent = shortName(other);
   $('flip').title = `Switch to ${keyName(other.tonic, other.mode)}, which has the same notes`;
   $('flip').setAttribute('aria-label', $('flip').title);
-  $('now-shift').textContent = shift ? `${signed(shift)} semitone${Math.abs(shift) === 1 ? '' : 's'}` : current.keySource === 'unsure' ? 'Original key (not sure)' : 'Original key';
+  $('now-shift').textContent = listening.has(current.id) ? 'Listening…' : keyNote ? keyNote : shift ? `${signed(shift)} semitone${Math.abs(shift) === 1 ? '' : 's'}` : current.keySource === 'unsure' ? 'Original key (not sure)' : 'Original key';
   $('down').disabled = shift <= -MAX;
   $('up').disabled = shift >= MAX;
-  $('reset').disabled = shift === 0;
+  $('reset').hidden = shift === 0;
+  $('wrong-key').hidden = shift !== 0;
+  $('right-key').value = `${tonic} ${mode}`;
+  $('recheck').classList.toggle('listening', listening.has(current.id));
+  $('recheck').disabled = listening.has(current.id);
   drawPiano(tonic, target);
 }
 
@@ -546,22 +551,36 @@ let pulled = false; // that press was a swipe, so it must not open the list of k
 
 let byMouse = false; // what pressed it last
 let keySaved = Promise.resolve();
+const listening = new Set(); // ids of songs whose key is being found again
+let keyNote = ''; // shown for a moment instead of "Original key"
+
+function drawNewKey(id, key, keySource) {
+  songs = songs.map((s) => (s.id === id ? { ...s, key, keySource } : s));
+  if (current?.id === id) {
+    Object.assign(current, { key, keySource });
+    drawKeys();
+  }
+  drawList();
+}
+/** Correct the name of the song's own key. The song itself doesn't change. */
+function chooseKey(key) {
+  const { id } = current;
+  keyNote = '';
+  drawNewKey(id, key, 'you');
+  // One after another, so the last choice is the one that is kept.
+  keySaved = keySaved.then(() => api('PATCH', `/api/songs/${id}`, key)).catch((e) => show($('play-error'), e.message));
+}
 
 /** Name the key the other way. The song sounds the same: both have the same notes. */
 function flipKey(up, from = 0) {
-  const song = current, height = $('key-wheel').clientHeight, way = up ? -1 : 1;
-  Object.assign(song, { key: relativeKey(song.key), keySource: 'you' });
-  songs = songs.map((s) => (s.id === song.id ? song : s));
-  drawKeys();
-  drawList();
+  const height = $('key-wheel').clientHeight, way = up ? -1 : 1;
+  chooseKey(relativeKey(current.key));
   soundMove(shift);
   if (glide() === 'smooth') {
     const slide = (el, a, b) => el.animate([{ transform: `translateY(${a}px)` }, { transform: `translateY(${b}px)` }], { duration: 260, easing: 'cubic-bezier(.2, .8, .3, 1)' });
     slide($('now-key'), from - way * height, 0);
     slide($('other-key'), from, way * height);
   }
-  // One after another, so the last choice is the one that is kept.
-  keySaved = keySaved.then(() => api('PATCH', `/api/songs/${song.id}`, song.key)).catch((e) => show($('play-error'), e.message));
 }
 function drawPull() {
   const by = pull?.by ?? 0;
@@ -571,7 +590,7 @@ function drawPull() {
 keyWheel.onpointerdown = (e) => {
   pulled = false;
   byMouse = e.pointerType === 'mouse';
-  if (e.isPrimary && e.button === 0 && !e.target.closest('#flip')) pull = { id: e.pointerId, y: e.clientY, by: 0 };
+  if (e.isPrimary && e.button === 0 && !e.target.closest('button')) pull = { id: e.pointerId, y: e.clientY, by: 0 };
 };
 keyWheel.onpointermove = (e) => {
   if (e.pointerId !== pull?.id) return;
@@ -601,6 +620,44 @@ $('pick-key').onclick = (e) => {
   }
 };
 $('flip').onclick = () => flipKey(true);
+
+$('right-key').append(...['major', 'minor'].map((mode) => {
+  const group = document.createElement('optgroup');
+  group.label = mode === 'major' ? 'Major' : 'Minor';
+  group.append(...NOTES.map((_, tonic) => new Option(shortName({ tonic, mode }), `${tonic} ${mode}`)));
+  return group;
+}));
+$('right-key').onchange = (e) => {
+  const [tonic, mode] = e.target.value.split(' ');
+  chooseKey({ tonic: Number(tonic), mode });
+};
+
+$('recheck').onclick = async () => {
+  const { id } = current;
+  let note = '';
+  show($('play-error'));
+  listening.add(id);
+  drawKeys();
+  try {
+    await keySaved;
+    const { key, keySource } = await api('POST', `/api/songs/${id}/key`);
+    listening.delete(id);
+    note = `S-KEY hears ${shortName(key)}`; // also when nothing changes, so it is clear that it is done
+    if (current?.id === id) keyNote = note;
+    drawNewKey(id, key, keySource);
+  } catch (e) {
+    listening.delete(id);
+    if (current?.id === id) {
+      drawKeys();
+      show($('play-error'), e.message);
+    }
+  }
+  await sleep(4000);
+  if (note && keyNote === note) {
+    keyNote = '';
+    if (current) drawKeys();
+  }
+};
 
 /** The song's own key is in the middle, so the keys are only laid out again when that changes. */
 function drawPiano(tonic, target) {
@@ -632,6 +689,7 @@ function drawPiano(tonic, target) {
 function setShift(n) {
   if (n === shift || Math.abs(n) > MAX) return;
   shift = n;
+  keyNote = '';
   localStorage.setItem(`shift:${current.id}`, n);
   drawKeys();
   play({ wait: 350 });

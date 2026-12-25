@@ -108,6 +108,29 @@ test('a second listener helps to find the key, but never replaces the key you se
   assert.deepEqual([body.key, body.keySource], [{ tonic: 9, mode: 'major' }, 'you']);
 });
 
+test('asked to listen again, the second listener sets the key, even one you set before', async (t) => {
+  const dir = tempDir();
+  t.after(() => { delete process.env.FAKE_KEY; });
+  const app = await start(t, path.join(dir, 'data'));
+  const { id } = await app.settled((await app.add(makeAudio(path.join(dir, 'a.mp3')), 'a.mp3')).id);
+  await app.call('PATCH', `/api/songs/${id}`, { tonic: 2, mode: 'major' });
+  const again = () => app.call('POST', `/api/songs/${id}/key`);
+
+  const missing = await again();
+  assert.equal(missing.status, 400);
+  assert.match(missing.body.error, /setup-vocals\.bat/);
+  assert.deepEqual((await app.call('GET', `/api/songs/${id}`)).body.key, { tonic: 2, mode: 'major' }, 'kept');
+
+  process.env.FAKE_KEY = JSON.stringify({ tonic: 2, mode: 'major' });
+  assert.equal((await again()).body.keySource, 'you', 'it agrees with you');
+
+  process.env.FAKE_KEY = JSON.stringify({ tonic: 6, mode: 'minor' });
+  const both = await Promise.all([again(), again()]);
+  for (const { body } of both) assert.deepEqual([body.key, body.keySource], [{ tonic: 6, mode: 'minor' }, 'unsure']);
+  assert.deepEqual((await app.call('GET', `/api/songs/${id}`)).body.key, { tonic: 6, mode: 'minor' });
+  assert.equal((await app.call('POST', '/api/songs/nope/key')).status, 404);
+});
+
 test('without the second listener, or if it breaks, songs still get a key', async (t) => {
   const dir = tempDir(), file = makeAudio(path.join(dir, 'a.mp3'));
   for (const [i, finder] of [[path.join(dir, 'missing.exe')], [process.execPath, '-e', 'process.exit(1)']].entries()) {

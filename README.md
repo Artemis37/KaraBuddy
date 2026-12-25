@@ -10,6 +10,8 @@ Double-click `start.bat`. Your browser opens at http://localhost:3737. Keep the 
 
 1. Paste a YouTube link, or drop in an MP3 or MP4.
 2. Click the key you want on the piano, use − and +, or press the big key name to choose from the whole list. The original key is in the middle, with a green mark. Swipe the big key name up or down (or press the small arrows beside it) to switch between a major key and the minor key with the same notes, such as C and Am. The song sounds the same.
+
+   If the key itself is wrong, press the round arrow beside it to let S-KEY listen again, or press **Wrong key?** to choose the right one. Both change only the name of the key, not the sound.
 3. Turn **Vocals** off for karaoke. This takes a little while the first time for each song, then is quick.
 4. Save the result as MP3 or video.
 
