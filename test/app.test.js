@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createApp } from '../lib/app.js';
 import { createMedia } from '../lib/media.js';
 import { tempDir, makeAudio, makeVideo, makeSungVideo, makeSungAudio, samplesOf, frequency, level } from './helpers.js';
@@ -11,10 +11,14 @@ const fake = [process.execPath, path.join(import.meta.dirname, 'fake-ytdlp.js')]
 
 const fakeSeparator = [process.execPath, path.join(import.meta.dirname, 'fake-separate.js')];
 
+const fakeAligner = [process.execPath, path.join(import.meta.dirname, 'fake-align.js')];
+
+const fakeKey = [process.execPath, path.join(import.meta.dirname, 'fake-key.js')];
+
 const noLyrics = { search: async () => [], get: async () => null };
 
-async function start(t, dataDir, separator = fakeSeparator, lyricsSource = noLyrics) {
-  const { local: app } = await createApp({ dataDir, accessFile: path.join(dataDir, '..', 'access.json'), lyricsSource, media: createMedia({ ytdlp: fake, separator }) });
+async function start(t, dataDir, separator = fakeSeparator, lyricsSource = noLyrics, keyFinder = fakeKey) {
+  const { local: app } = await createApp({ dataDir, accessFile: path.join(dataDir, '..', 'access.json'), lyricsSource, media: createMedia({ ytdlp: fake, separator, aligner: fakeAligner, keyFinder }) });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   let open = true;
   const stop = () => open && (open = false, app.closeAllConnections(), new Promise((r) => app.close(r)));
@@ -88,6 +92,30 @@ test('songs and a corrected key survive a restart, and can be deleted', async (t
   assert.deepEqual(songs.map((s) => [s.id, s.key.tonic, s.key.mode]), [[id, 1, 'major']]);
   await second.call('DELETE', `/api/songs/${id}`);
   assert.deepEqual((await second.call('GET', '/api/songs')).body, []);
+});
+
+test('a second listener helps to find the key, but never replaces the key you set', async (t) => {
+  const dir = tempDir();
+  process.env.FAKE_KEY = JSON.stringify({ tonic: 6, mode: 'minor' });
+  t.after(() => { delete process.env.FAKE_KEY; });
+  const data = path.join(dir, 'data'), file = makeAudio(path.join(dir, 'a.mp3'));
+  const app = await start(t, data);
+  const song = await app.settled((await app.add(file, 'a.mp3')).id);
+  assert.deepEqual([song.key, song.keySource], [{ tonic: 6, mode: 'minor' }, 'unsure']);
+  await app.call('PATCH', `/api/songs/${song.id}`, { tonic: 9, mode: 'major' });
+  await app.stop();
+  const { body } = await (await start(t, data)).call('GET', `/api/songs/${song.id}`);
+  assert.deepEqual([body.key, body.keySource], [{ tonic: 9, mode: 'major' }, 'you']);
+});
+
+test('without the second listener, or if it breaks, songs still get a key', async (t) => {
+  const dir = tempDir(), file = makeAudio(path.join(dir, 'a.mp3'));
+  for (const [i, finder] of [[path.join(dir, 'missing.exe')], [process.execPath, '-e', 'process.exit(1)']].entries()) {
+    const app = await start(t, path.join(dir, `data${i}`), undefined, undefined, finder);
+    const song = await app.settled((await app.add(file, 'a.mp3')).id);
+    assert.equal(song.status, 'ready');
+    assert.ok(song.key.tonic >= 0);
+  }
 });
 
 test('nonsense shifts, unknown songs and escaping paths are refused', async (t) => {
@@ -185,6 +213,7 @@ function lyricsSite() {
   const songs = [
     { id: 7, track: 'My Song', artist: 'Singer', duration: 36, synced: true, timed: starts.map((t, i) => `[00:${String(t).padStart(2, '0')}] line ${i + 1}`).join('\n'), plain: '' },
     { id: 8, track: 'My Song (words only)', artist: 'Singer', duration: 36, synced: false, timed: '', plain: 'first\n\nsecond' },
+    { id: 9, track: 'Other words', artist: 'Singer', duration: 36, synced: false, timed: '', plain: 'unclear 1\nunclear 2\nthird' },
   ];
   const site = {
     searches: 0, down: false,
@@ -215,10 +244,37 @@ test('lyrics are found by themselves, timed to the singing, and remembered', asy
   const before = site.searches;
   assert.deepEqual([(await ready()).offset, (await ready()).timing, site.searches], [2.5, 'you', before]);
 
-  await app.call('POST', url, { choice: 8 });
-  const words = await ready();
-  assert.deepEqual([words.lines, words.plain], [[], 'first\n\nsecond']);
-  assert.deepEqual((await app.call('GET', '/api/lyrics?q=my%20song')).body.map((r) => [r.id, r.timed]), [[7, undefined], [8, undefined]]);
+  assert.deepEqual((await app.call('GET', '/api/lyrics?q=my%20song')).body.map((r) => [r.id, r.timed]), [[7, undefined], [8, undefined], [9, undefined]]);
+});
+
+test('only lyrics without times are timed by listening, once', async (t) => {
+  const dir = tempDir();
+  const log = process.env.FAKE_ALIGN_LOG = path.join(dir, 'log.txt');
+  t.after(() => { delete process.env.FAKE_ALIGN_LOG; });
+  const listened = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').length - 1 : 0);
+  const { site, sung } = lyricsSite();
+  const app = await start(t, path.join(dir, 'data'), undefined, site);
+  const { id } = await app.settled((await app.add(makeSungAudio(path.join(dir, 'a.mp3'), 40, sung), 'Singer - My Song.mp3')).id);
+  const url = `/api/songs/${id}/lyrics`;
+  const ready = () => app.until(async () => { const { body } = await app.call('GET', url); return body.status !== 'working' && body; });
+  const choose = async (choice) => { await app.call('POST', url, { choice }); return ready(); };
+
+  assert.equal((await ready()).source, 7);
+  assert.equal(listened(), 0, 'timed lyrics are used as they are');
+
+  const words = await choose(8);
+  assert.deepEqual([words.lines, words.offset, words.timing], [[{ t: 2, text: 'first' }, { t: 6, text: 'second' }], 0, 'heard']);
+  await ready();
+  assert.equal(listened(), 1);
+
+  const unclear = await choose(9);
+  assert.deepEqual([unclear.lines, unclear.plain, unclear.timing], [[], 'unclear 1\nunclear 2\nthird', 'words']);
+  await ready();
+  assert.equal(listened(), 2, 'not tried again and again');
+
+  // Words saved before KaraBuddy could do this.
+  writeFileSync(path.join(dir, 'data', id, 'lyrics.json'), JSON.stringify({ status: 'ready', source: 8, track: 'My Song', artist: 'Singer', lines: [], plain: 'one\ntwo', offset: 0, timing: 'unsure' }));
+  assert.deepEqual((await ready()).lines.map((l) => l.text), ['one', 'two']);
 });
 
 test('no lyrics, or no internet, is said plainly and can be tried again', async (t) => {

@@ -1,5 +1,6 @@
-import { NOTES, transpose, pianoKeys, pianoSound } from '/music.js';
+import { NOTES, transpose, pianoKeys, pianoSound, relativeKey } from '/music.js';
 import { createHome } from '/home.js';
+import { findSongs } from '/find.js';
 
 const $ = (id) => document.getElementById(id);
 const player = $('player');
@@ -82,9 +83,10 @@ function setBar(bar, progress) {
 
 let drawn = ''; // what the list shows now, apart from progress
 function drawList() {
-  const now = JSON.stringify([current?.id, songs.map(({ progress, stage, ...s }) => s)]);
+  const listed = findSongs(songs, $('find').value);
+  const now = JSON.stringify([current?.id, songs.length, listed.map(({ progress, stage, ...s }) => s)]);
   if (now === drawn) {
-    songs.forEach((s, i) => {
+    listed.forEach((s, i) => {
       if (s.status !== 'working') return;
       const li = $('songs').children[i];
       li.querySelector('small').textContent = noteOf(s);
@@ -93,9 +95,10 @@ function drawList() {
     return;
   }
   drawn = now;
-  $('no-songs').textContent = 'Songs you add appear here.';
-  $('no-songs').hidden = songs.length > 0;
-  $('songs').replaceChildren(...songs.map((s) => {
+  $('find-box').hidden = !songs.length;
+  $('no-songs').textContent = songs.length ? 'No song has that name.' : 'Songs you add appear here.';
+  $('no-songs').hidden = listed.length > 0;
+  $('songs').replaceChildren(...listed.map((s) => {
     const li = document.createElement('li');
     const button = document.createElement('button');
     const badge = document.createElement('span'), words = document.createElement('span'), sound = document.createElement('canvas');
@@ -104,7 +107,7 @@ function drawList() {
     title.textContent = s.title;
     note.textContent = noteOf(s);
     if (s.status === 'ready') {
-      badge.textContent = NOTES[s.key.tonic] + (s.key.mode === 'minor' ? 'm' : '');
+      badge.textContent = shortName(s.key);
       button.onpointerenter = (e) => e.pointerType === 'mouse' && home.show(s.key);
       button.onfocus = () => button.matches(':focus-visible') && home.show(s.key);
     }
@@ -128,6 +131,22 @@ function drawList() {
   drawSongPages();
   drawSounds();
 }
+
+$('find').oninput = () => {
+  drawList();
+  $('songs').scrollTo({ left: 0, top: 0, behavior: 'instant' });
+};
+$('find').onkeydown = (e) => { if (e.key === 'Enter') $('find').blur(); }; // puts a phone's keyboard away
+function showAllSongs() {
+  $('find').value = '';
+  document.body.classList.remove('finding');
+}
+// On phones the list moves to the top meanwhile, clear of the keyboard. It moves back a moment
+// after the search is left, so that a song being pressed doesn't slip away from under the finger.
+$('find').onfocus = () => document.body.classList.add('finding');
+$('find').onblur = () => setTimeout(() => {
+  if (!$('find').value && document.activeElement !== $('find')) document.body.classList.remove('finding');
+}, 400);
 
 /** The home page shows each song's own sound diagram behind its name. */
 function drawSounds() {
@@ -163,6 +182,7 @@ new ResizeObserver(drawSongPages).observe($('songs'));
 
 async function add(action) {
   show($('add-error'));
+  showAllSongs(); // or the new song might not be in the list
   try {
     waitingFor = (await action()).id;
   } catch (e) {
@@ -225,6 +245,7 @@ async function remove(song) {
   await api('DELETE', `/api/songs/${song.id}`).catch((e) => show($('add-error'), e.message));
   localStorage.removeItem(`shift:${song.id}`);
   localStorage.removeItem(`vocals:${song.id}`);
+  localStorage.removeItem(`timing:${song.id}`);
   refresh();
 }
 
@@ -430,6 +451,7 @@ player.addEventListener('error', () => {
 // ---------- Player ----------
 
 const keyName = (tonic, mode) => `${NOTES[tonic]} ${mode}`;
+const shortName = ({ tonic, mode }) => NOTES[tonic] + (mode === 'minor' ? 'm' : '');
 const picked = (name) => document.querySelector(`[name=${name}]:checked`).value;
 const choice = () => ({ semitones: shift, style: picked('style'), vocals: picked('vocals') === 'on' });
 
@@ -447,6 +469,7 @@ function open(id) {
   $('title').textContent = current.title;
   $('stage').hidden = false;
   $('lyrics-tools').open = false;
+  showAllSongs();
   showScreen(0, 'instant');
   showSong();
   wave.style.setProperty('--at', '0%');
@@ -476,10 +499,14 @@ function drawKeys() {
   const target = transpose(tonic, shift);
   $('pick-key').replaceChildren(...Array.from({ length: 2 * MAX + 1 }, (_, i) => {
     const by = i - MAX;
-    return new Option(`${NOTES[transpose(tonic, by)]}${mode === 'minor' ? 'm' : ''}   ${by ? signed(by) : 'original'}`, by, false, by === shift);
+    return new Option(`${shortName({ tonic: transpose(tonic, by), mode })}   ${by ? signed(by) : 'original'}`, by, false, by === shift);
   }));
-  $('now-key').textContent = NOTES[target] + (mode === 'minor' ? 'm' : '');
-  $('now-shift').textContent = shift ? `${signed(shift)} semitone${Math.abs(shift) === 1 ? '' : 's'}` : 'Original key';
+  const other = relativeKey({ tonic: target, mode });
+  $('now-key').textContent = shortName({ tonic: target, mode });
+  $('other-key').textContent = shortName(other);
+  $('flip').title = `Switch to ${keyName(other.tonic, other.mode)}, which has the same notes`;
+  $('flip').setAttribute('aria-label', $('flip').title);
+  $('now-shift').textContent = shift ? `${signed(shift)} semitone${Math.abs(shift) === 1 ? '' : 's'}` : current.keySource === 'unsure' ? 'Original key (not sure)' : 'Original key';
   $('down').disabled = shift <= -MAX;
   $('up').disabled = shift >= MAX;
   $('reset').disabled = shift === 0;
@@ -504,13 +531,78 @@ function soundKey(pitch) {
   source.start();
 }
 
-/** Move the song to a key and play that key's note, also past the ends of the piano on screen. */
+/** Play a key's note, also past the ends of the piano on screen. */
+const soundMove = (move) => soundKey(pianoKeys(current.key.tonic).find((k) => k.move === 0).pitch + move);
 function pressKey(move) {
-  soundKey(pianoKeys(current.key.tonic).find((k) => k.move === 0).pitch + move);
+  soundMove(move);
   setShift(move);
 }
 
-/** The song's own key is in the middle, so the keys are only laid out again when it is corrected. */
+// ---------- The key's name is a wheel: swipe it up or down to switch between major and minor ----------
+
+const keyWheel = $('now');
+let pull = null; // { id, y, by } while a finger or the mouse holds the name; `by` is how far it has moved
+let pulled = false; // that press was a swipe, so it must not open the list of keys as well
+
+let byMouse = false; // what pressed it last
+let keySaved = Promise.resolve();
+
+/** Name the key the other way. The song sounds the same: both have the same notes. */
+function flipKey(up, from = 0) {
+  const song = current, height = $('key-wheel').clientHeight, way = up ? -1 : 1;
+  Object.assign(song, { key: relativeKey(song.key), keySource: 'you' });
+  songs = songs.map((s) => (s.id === song.id ? song : s));
+  drawKeys();
+  drawList();
+  soundMove(shift);
+  if (glide() === 'smooth') {
+    const slide = (el, a, b) => el.animate([{ transform: `translateY(${a}px)` }, { transform: `translateY(${b}px)` }], { duration: 260, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+    slide($('now-key'), from - way * height, 0);
+    slide($('other-key'), from, way * height);
+  }
+  // One after another, so the last choice is the one that is kept.
+  keySaved = keySaved.then(() => api('PATCH', `/api/songs/${song.id}`, song.key)).catch((e) => show($('play-error'), e.message));
+}
+function drawPull() {
+  const by = pull?.by ?? 0;
+  $('now-key').style.transform = by ? `translateY(${by}px)` : '';
+  $('other-key').style.transform = by ? `translateY(${by - Math.sign(by) * $('key-wheel').clientHeight}px)` : '';
+}
+keyWheel.onpointerdown = (e) => {
+  pulled = false;
+  byMouse = e.pointerType === 'mouse';
+  if (e.isPrimary && e.button === 0 && !e.target.closest('#flip')) pull = { id: e.pointerId, y: e.clientY, by: 0 };
+};
+keyWheel.onpointermove = (e) => {
+  if (e.pointerId !== pull?.id) return;
+  const by = e.clientY - pull.y, height = $('key-wheel').clientHeight;
+  if (!pulled && Math.abs(by) < 6) return; // a tap is never perfectly still
+  if (!pulled) keyWheel.setPointerCapture(e.pointerId);
+  pulled = true;
+  pull.by = Math.max(-height, Math.min(height, by));
+  drawPull();
+};
+const letGo = (e) => {
+  if (e.pointerId !== pull?.id) return;
+  const { by } = pull;
+  pull = null;
+  drawPull();
+  if (e.type === 'pointerup' && Math.abs(by) > $('key-wheel').clientHeight * 0.3) flipKey(by < 0, by);
+};
+keyWheel.onpointerup = keyWheel.onpointercancel = letGo;
+keyWheel.addEventListener('touchmove', (e) => { if (pulled && e.cancelable) e.preventDefault(); }, { passive: false }); // no tap afterwards
+// A mouse opens the list as soon as it is pressed, which would leave no time to pull. Fingers open it by tapping, as usual.
+$('pick-key').onmousedown = (e) => { if (byMouse && $('pick-key').showPicker) e.preventDefault(); };
+$('pick-key').onclick = (e) => {
+  if (pulled) return e.preventDefault();
+  if (byMouse && e.detail && $('pick-key').showPicker) {
+    $('pick-key').focus({ focusVisible: false });
+    $('pick-key').showPicker();
+  }
+};
+$('flip').onclick = () => flipKey(true);
+
+/** The song's own key is in the middle, so the keys are only laid out again when that changes. */
 function drawPiano(tonic, target) {
   const piano = $('piano'), keys = pianoKeys(tonic);
   if (piano.dataset.tonic !== String(tonic)) {
@@ -610,9 +702,13 @@ async function saveAs(button, format) {
 
 let lyrics = null;
 let lyricsRequest = 0;
-let shown = null; // index of the line on screen, so the page only changes when the line does
+let timed = false; // lines follow the song and can be pressed; otherwise only the words are shown
+let shown = null; // what is marked on screen, so the page only changes when that does
+let chosen = null; // index of a pressed line, marked during the moment before it starts
 const LEAD = 0.25; // seconds: singers need the line just before they sing it
+const GET_READY = 1; // seconds of song before a line someone jumps to, so they can come in on time
 const lyricsOn = () => localStorage.getItem('lyrics') !== 'off';
+const timingOn = () => localStorage.getItem(`timing:${current.id}`) !== 'off'; // per song: only some are timed wrong
 
 // The same lines as captions, used in full screen where the page itself is hidden.
 const captions = player.addTextTrack('captions', 'Lyrics');
@@ -644,21 +740,25 @@ async function loadLyrics(start = (url) => api('GET', url)) {
 
 function setLyrics(value, note = '', loading = false) {
   lyrics = value;
+  timed = !!value?.lines.length && timingOn();
+  $('timing-choice').disabled = !value?.lines.length || !lyricsOn();
+  document.querySelector(`[name=timing][value=${timingOn() ? 'on' : 'off'}]`).checked = true;
   $('lyrics').classList.toggle('loading', loading);
   $('lines').hidden = $('lyrics-note').hidden = !lyricsOn();
   $('lyrics-switch').setAttribute('aria-pressed', lyricsOn());
   $('lyrics-switch').title = lyricsOn() ? 'Hide the lyrics' : 'Show the lyrics';
   $('lyrics-switch').setAttribute('aria-label', $('lyrics-switch').title);
   $('lyrics-tools').hidden = !lyricsOn();
-  $('lyrics-note').textContent = value?.timing === 'unsure' && value.lines.length ? 'The timing may be off for this recording. You can move it in the lyrics options.' : note;
+  $('lyrics-note').textContent = value && !value.lines.length ? 'These lyrics have no times, so you can\'t click a line to jump to it.'
+    : timed && value.timing === 'unsure' ? 'The timing may be off for this recording. You can move it in the lyrics options.' : note;
   $('source-text').textContent = value ? `Lyrics: ${value.track} – ${value.artist}` : 'Lyrics options';
-  $('timing').hidden = !value?.lines.length;
-  $('lines').classList.toggle('plain', !!value && !value.lines.length);
+  $('timing').hidden = !timed;
+  $('lines').classList.toggle('plain', !!value && !timed);
   $('lines').replaceChildren();
-  shown = null;
+  shown = chosen = null;
   reading = false;
-  if (value && !value.lines.length) $('lines').textContent = value.plain; // no times known: just show the words
-  if (value?.lines.length) $('timing-text').textContent = `Moved ${value.offset < 0 ? '−' : '+'}${Math.abs(value.offset).toFixed(1)} s`;
+  if (value && !timed) $('lines').textContent = value.plain || value.lines.map((l) => l.text).join('\n');
+  if (timed) $('timing-text').textContent = `Moved ${value.offset < 0 ? '−' : '+'}${Math.abs(value.offset).toFixed(1)} s`;
   makeCaptions();
   drawLines();
 }
@@ -666,7 +766,7 @@ function setLyrics(value, note = '', loading = false) {
 function makeCaptions() {
   captions.mode = 'hidden'; // cues can't be changed while the track is off
   for (const cue of [...captions.cues]) captions.removeCue(cue);
-  lyrics?.lines.forEach(({ t, text }, i) => {
+  if (timed) lyrics.lines.forEach(({ t, text }, i) => {
     const from = Math.max(0, t + lyrics.offset - LEAD), to = (lyrics.lines[i + 1]?.t ?? t + 6) + lyrics.offset - LEAD;
     if (text && to > from) captions.addCue(new VTTCue(from, to, text));
   });
@@ -674,30 +774,34 @@ function makeCaptions() {
 }
 
 function drawLines() {
-  if (!lyrics?.lines.length || (!player.readyState && shown !== null)) return; // stays put while a new key loads
+  if (!lyrics || !timed || (!player.readyState && shown !== null)) return; // stays put while a new key loads
   const { lines, offset } = lyrics;
   const time = player.currentTime - offset + LEAD;
   let now = -1;
   while (now + 1 < lines.length && lines[now + 1].t <= time) now++;
-  if (now === shown) return;
-  shown = now;
-  const singing = now >= 0 && !!lines[now].text;
-  const mark = singing ? 'now sung' : 'now';
+  // Going anywhere else, or reaching the line, ends the moment before a pressed line.
+  if (chosen !== null && (now >= chosen || time < lines[chosen].t - GET_READY - 0.1)) chosen = null;
+  const mark = `${now} ${chosen}`;
+  if (mark === shown) return;
+  shown = mark;
+  const singing = chosen === null && now >= 0 && !!lines[now].text;
   const box = $('lines');
-  if (!box.children.length) box.replaceChildren(...lines.map(lineOf));
-  const next = singing ? now : lines.findIndex((l, i) => i > now && l.text);
-  [...box.children].forEach((p, i) => { p.className = i === next ? mark : ''; });
+  if (!box.children.length) box.replaceChildren(...lines.map((line, i) => lineOf(line, i)));
+  const next = chosen ?? (singing ? now : lines.findIndex((l, i) => i > now && l.text));
+  [...box.children].forEach((p, i) => { p.className = i !== next ? '' : singing ? 'now sung' : 'now'; });
   if (!reading) toCurrentLine();
 }
-function lineOf({ t, text }) {
+function lineOf({ t, text }, i) {
   const p = document.createElement('p');
   p.textContent = text;
   p.hidden = !text; // a pause in the singing
   p.onclick = () => {
     clearTimeout(readingTimer);
     reading = false; // chosen, so follow the song again
-    goTo(t + lyrics.offset);
-    toCurrentLine();
+    goTo(t + lyrics.offset - GET_READY);
+    chosen = i;
+    shown = null; // the same line may be pressed again
+    drawLines();
   };
   return p;
 }
@@ -757,6 +861,7 @@ $('lyrics-form').onsubmit = async (e) => {
       button.append(r.track, note);
       button.onclick = () => {
         list.replaceChildren();
+        localStorage.removeItem(`timing:${current.id}`); // other lyrics have their own timing
         loadLyrics((url) => api('POST', url, { choice: r.id }));
       };
       li.append(button);
@@ -777,6 +882,10 @@ $('save-mp3').onclick = (e) => saveAs(e.target, 'mp3');
 $('save-video').onclick = (e) => saveAs(e.target, 'play');
 $('delete').onclick = () => remove(current);
 for (const r of document.querySelectorAll('[name=style]')) r.onchange = () => shift && play();
+for (const r of document.querySelectorAll('[name=timing]')) r.onchange = () => {
+  localStorage.setItem(`timing:${current.id}`, r.value);
+  setLyrics(lyrics);
+};
 $('lyrics-switch').onclick = () => {
   localStorage.setItem('lyrics', lyricsOn() ? 'off' : 'on');
   if (lyricsOn() && !lyrics) loadLyrics();

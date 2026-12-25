@@ -23,7 +23,14 @@ button.plain { background: none; border-color: transparent; color: var(--soft); 
 
 aside { background: var(--panel); padding: 22px 18px; display: flex; flex-direction: column; gap: 14px; height: 100vh; position: sticky; top: 0; overflow-y: auto; }
 aside h1 { font-size: 21px; display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
-#songs-head { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+#songs-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; }
+#find-box { flex: 1; min-width: 0; max-width: 300px; display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 20px; color: var(--soft); background: rgb(11 29 32 / .84); cursor: text; transition: border-color .2s, box-shadow .2s, color .2s; }
+#find-box svg { flex: none; }
+#find-box:hover { border-color: var(--soft); }
+#find-box:focus-within { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px rgb(255 140 74 / .16), 0 0 26px rgb(255 140 74 / .28); }
+#find { flex: 1; min-width: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ivory); font: inherit; font-size: 14px; appearance: none; text-overflow: ellipsis; }
+#find::placeholder { color: var(--soft); opacity: 1; }
+#find::-webkit-search-cancel-button { appearance: none; width: 18px; height: 18px; margin-left: 6px; cursor: pointer; background: var(--soft); clip-path: polygon(20% 12%, 50% 42%, 80% 12%, 88% 20%, 58% 50%, 88% 80%, 80% 88%, 50% 58%, 20% 88%, 12% 80%, 42% 50%, 12% 20%); }
 aside h2 { font-size: 15px; color: var(--soft); font-weight: 600; }
 #song-pages { display: none; align-items: center; gap: 4px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #song-pages button { min-width: 44px; padding: 0; font-size: 22px; }
@@ -127,14 +134,18 @@ progress::-webkit-progress-value { background: var(--accent); transition: width 
 progress::-moz-progress-bar { background: var(--accent); }
 #title { font-size: 20px; line-height: 1.3; font-weight: 600; align-self: center; overflow-wrap: anywhere; }
 
-.console { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: center; }
+.console { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: center; }
 .stepper { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; text-align: center; row-gap: 6px; }
 #down, #up { height: 52px; padding: 0; font-size: 26px; border-radius: 50%; }
 /* The list lies unseen over the big key name, so the name itself is what you press. */
-#now { position: relative; border-radius: 8px; padding: 4px 0; }
-#pick-key { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#now { position: relative; border-radius: 8px; padding: 4px 0; touch-action: pan-x; user-select: none; } /* up and down belong to the key wheel */
+#pick-key { touch-action: pan-x; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 #now:has(:focus-visible) { outline: 3px solid var(--accent); }
-#now-key { display: block; font: 600 44px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+#key-wheel { position: relative; overflow: hidden; padding: 3px 0; }
+#other-key { position: absolute; left: 0; right: 0; top: 3px; transform: translateY(150%); }
+#flip { position: absolute; right: 0; top: 0; min-height: 0; height: 50px; width: 28px; padding: 0; display: grid; place-items: center; }
+#flip:hover { color: var(--accent); }
+#now-key, #other-key { display: block; font: 600 44px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
 #now-shift { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #reset { grid-column: 1 / -1; justify-self: center; font-size: 14px; }
 
@@ -154,7 +165,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 fieldset { border: 0; padding: 0; margin: 0; display: flex; }
 legend { font-size: 12px; color: var(--soft); padding: 0; margin-bottom: 4px; }
+fieldset:disabled { opacity: .45; }
 fieldset label { cursor: pointer; position: relative; }
+fieldset:disabled label { cursor: default; }
 fieldset input { position: absolute; opacity: 0; }
 fieldset span { display: block; padding: 8px 14px; font-size: 14px; border: 1px solid var(--line); }
 fieldset label:first-of-type span { border-radius: 6px 0 0 6px; border-right: 0; }
@@ -174,7 +187,7 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
 .home { --keys: clamp(84px, 16vh, 150px); }
 .home aside { background: radial-gradient(90% 60% at 50% 100%, #1d4a4d, transparent), linear-gradient(#081719, #10272b); }
 .home aside { isolation: isolate; }
-.home #lights { display: block; position: absolute; z-index: -1; /* behind everything, or it catches the taps */ inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
+.home #lights { display: block; position: absolute; z-index: -1; /* behind everything, or it catches the taps */ inset: 0; width: 100%; height: 100%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; /* it fills the screen, so all of it would flash */ }
 .home #hero { display: block; }
 #headline { font: 700 var(--big)/.98 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.035em; }
 #headline span { display: inline-block; white-space: nowrap; }
@@ -252,7 +265,12 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
   /* Songs fill one screen, then continue on the next one to the right. */
   #songs-head { min-height: 40px; margin: 0; }
   #song-pages { display: flex; }
+  #find-box { max-width: none; height: 44px; border-radius: 22px; }
+  #songs-head:has(#find-box:not([hidden])) h2 { position: absolute; clip-path: inset(50%); } /* the box says it too */
+  .home.finding #hero, .home.finding #add { display: none; }
   #songs { flex: 1; min-height: 0; margin: 0; display: grid; grid-template-rows: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-flow: column; grid-auto-columns: 100%; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
+  #songs:empty { display: none; }
+  #no-songs { flex: 1; }
   #songs li { scroll-snap-align: start; min-width: 0; }
   #songs button { padding: 6px 10px; height: 74px; max-height: calc(100% - 8px); overflow: hidden; }
   #songs small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -296,7 +314,7 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
   #piano { flex: 0 1 170px; min-height: 84px; height: auto; margin: 0 5.5%; }
   #piano button { padding-bottom: 7px; min-height: 0; }
   #piano .black { font-size: 13px; }
-  .settings { gap: 10px 14px; justify-content: space-between; padding-top: 10px; }
+  .settings { gap: 10px 28px; padding-top: 10px; }
   footer { flex-wrap: nowrap; margin-top: 16px; }
   footer button { flex: 1 1 auto; padding: 0 6px; font-size: 14px; white-space: nowrap; }
   fieldset span { padding: 8px 11px; white-space: nowrap; }
@@ -320,6 +338,7 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
 /* Small phones: the same controls, closer together. */
 @media (max-width: 800px) and (max-height: 580px) and (orientation: portrait) {
   .home aside { padding-top: 10px; gap: 7px; }
+  .home #songs b { -webkit-line-clamp: 1; }
   .home h1 { margin: 0; }
   .home #hero { padding: 0; }
   #link-form label { position: absolute; clip-path: inset(50%); } /* the field says it too */
@@ -327,11 +346,12 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
   #tune { gap: 6px; padding: 6px 14px 8px; }
   .console { gap: 6px; }
   #down, #up { height: 46px; width: 46px; }
-  #now-key { font-size: 32px; }
+  #now-key, #other-key { font-size: 32px; }
+  #flip { height: 38px; }
   #reset { min-height: 28px; }
   #piano { min-height: 76px; }
   #piano .black { height: 54%; padding-bottom: 3px; }
-  .settings { padding-top: 6px; gap: 6px 10px; }
+  .settings { padding-top: 6px; gap: 6px 24px; }
   fieldset span { padding: 7px clamp(6px, 3vw, 11px); font-size: clamp(13px, 4vw, 14px); }
   footer { margin-top: 12px; }
 }
@@ -342,7 +362,9 @@ fieldset :focus-visible + span { outline: 3px solid var(--accent); outline-offse
   .home h1 { grid-area: 1 / 1; margin: 0; }
   .home #hero { grid-area: 2 / 1; padding: 0; }
   .home #add { grid-area: 3 / 1; display: flex; flex-direction: column; gap: 8px; }
-  .home #library { grid-area: 1 / 2 / 4 / 3; display: flex; flex-direction: column; min-height: 0; }
+  .home #library { grid-area: 1 / 2 / 4 / 3; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .home #songs b { -webkit-line-clamp: 1; }
+  .home #songs { grid-template-rows: repeat(auto-fill, minmax(62px, 1fr)); }
   #link-form label { margin-bottom: 2px; }
   #sing { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; }
   #view { grid-area: 1 / 1; min-height: 0; }

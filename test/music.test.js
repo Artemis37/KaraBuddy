@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NOTES, transpose, pianoKeys, pianoSound, pitchRatio } from '../lib/music.js';
+import { NOTES, transpose, pianoKeys, pianoSound, pitchRatio, relativeKey } from '../lib/music.js';
 import { level } from './helpers.js';
 
 test('moving C# up two semitones lands on D#, and wraps around the octave', () => {
@@ -61,4 +61,11 @@ test('a piano key sounds its own note, then fades away without a click', () => {
     assert.ok(Math.abs(s[0]) < 0.01 && Math.abs(s.at(-1)) < 0.001);
     assert.ok(level(s, hz, 1.5, 2) < own / 2);
   }
+});
+
+test('a major key and its relative minor share a place on the circle of fifths', () => {
+  const minorOf = (name) => { const { tonic, mode } = relativeKey({ tonic: NOTES.indexOf(name), mode: 'major' }); return NOTES[tonic] + (mode === 'minor' ? 'm' : ''); };
+  const circle = { C: 'Am', G: 'Em', D: 'Bm', A: 'F#m', E: 'C#m', B: 'G#m', 'F#': 'D#m', 'C#': 'A#m', 'G#': 'Fm', 'D#': 'Cm', 'A#': 'Gm', F: 'Dm' };
+  for (const [major, minor] of Object.entries(circle)) assert.equal(minorOf(major), minor);
+  for (let tonic = 0; tonic < 12; tonic++) assert.deepEqual(relativeKey(relativeKey({ tonic, mode: 'major' })), { tonic, mode: 'major' });
 });

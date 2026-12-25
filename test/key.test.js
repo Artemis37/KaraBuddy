@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectKey } from '../lib/key.js';
+import { detectKey, settleKey } from '../lib/key.js';
 
 const RATE = 11025;
 
@@ -66,4 +66,19 @@ test('a song that moves up a tone near the end is still in the key it is mostly 
 
 test('silence has no key', () => {
   assert.equal(detectKey(new Float32Array(RATE * 3), RATE), null);
+});
+
+test('a key is trusted when both listeners agree, and unsure when they do not', () => {
+  const own = { tonic: 7, mode: 'major', confidence: 0.05 }, sure = { ...own, confidence: 0.2 };
+  const G = { tonic: 7, mode: 'major' }, Am = { tonic: 9, mode: 'minor' };
+  assert.deepEqual(settleKey(own, G), { key: G, keySource: 'detected' });
+  assert.deepEqual(settleKey(sure, Am), { key: Am, keySource: 'unsure' });
+  assert.deepEqual(settleKey(own, { tonic: 7, mode: 'minor' }).keySource, 'unsure');
+});
+
+test('with only one listener, its own certainty decides', () => {
+  const own = { tonic: 7, mode: 'major', confidence: 0.05 };
+  assert.deepEqual(settleKey(own, null), { key: { tonic: 7, mode: 'major' }, keySource: 'unsure' });
+  assert.equal(settleKey({ ...own, confidence: 0.2 }, null).keySource, 'detected');
+  assert.equal(settleKey(null, { tonic: 9, mode: 'minor' }).keySource, 'unsure'); // no notes in it: nothing to go by
 });

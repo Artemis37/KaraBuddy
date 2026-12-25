@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createMedia } from '../lib/media.js';
 import { tempDir, ffmpeg, makeAudio, makeVideo, samplesOf, frequency, onset } from './helpers.js';
 
@@ -65,4 +65,15 @@ test('a YouTube download returns the file and its title', async (t) => {
   assert.equal((await media.probe(got.file)).hasVideo, true);
   assert.ok(seen.includes(0.5));
   await assert.rejects(stub.download('https://youtu.be/unavailable', dir), /Video unavailable/);
+});
+
+test('a download that YouTube refuses is tried again, but not forever', async () => {
+  const stub = createMedia({ ytdlp: [process.execPath, path.join(import.meta.dirname, 'fake-ytdlp.js')], retryPause: 1 });
+  const tries = (dir) => readFileSync(path.join(dir, 'tries.txt'), 'utf8').length;
+  const dir = tempDir();
+  assert.equal((await stub.download('https://youtu.be/refused3', dir)).title, 'Trái Tim (Karaoke)');
+  assert.equal(tries(dir), 4);
+  const never = tempDir();
+  await assert.rejects(stub.download('https://youtu.be/refused99', never), /YouTube refused.*winget upgrade yt-dlp/);
+  assert.equal(tries(never), 6);
 });

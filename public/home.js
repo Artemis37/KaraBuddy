@@ -49,7 +49,7 @@ export function createHome(canvas, { onKey, onPress }) {
       if (i < count - 1 && BLACK.has((pitch + 1) % 12)) keys.push({ pitch: pitch + 1, black: true, x: (i + 1) * w - w * 0.3, w: w * 0.6, order });
     }
     keys.sort((a, b) => a.black - b.black); // black ones are drawn on top
-    if (still.matches) draw();
+    if (still.matches || frame) draw(); // resizing empties the canvas, which would show as a flash
   }
 
   const lowest = () => Math.min(...keys.map((k) => k.pitch)), highest = () => Math.max(...keys.map((k) => k.pitch));

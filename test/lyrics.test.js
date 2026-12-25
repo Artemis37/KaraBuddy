@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLines, searchTerms, pickBest, findOffset, STEPS_PER_SECOND } from '../lib/lyrics.js';
+import { parseLines, searchTerms, pickBest, findOffset, placeLines, STEPS_PER_SECOND } from '../lib/lyrics.js';
 
 test('timed lyrics are read line by line, including pauses', () => {
   assert.deepEqual(parseLines('[00:01.50] one\n[01:02.25] two\n[01:05.00]\nnot a line\n[00:30.00][00:40.00] twice'), [
@@ -60,4 +60,29 @@ test('without clear singing no timing is invented', () => {
   const noise = Float32Array.from({ length: 4000 }, () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff));
   assert.equal(findOffset(noise, lines), null);
   assert.equal(findOffset(voice(lines, 5, 200), lines.slice(0, 3)), null);
+});
+
+/** What the listening model reports for lines heard at these seconds; a negative one was not heard clearly. */
+const heardAt = (...starts) => ({ starts: starts.map(Math.abs), ends: starts.map((t) => Math.abs(t) + 3), scores: starts.map((t) => (t < 0 ? 0.01 : 0.7)) });
+
+test('words without times get the time each line was heard', () => {
+  assert.deepEqual(placeLines(['a', 'b', 'c'], heardAt(10, 14, 18.5)), [{ t: 10, text: 'a' }, { t: 14, text: 'b' }, { t: 18.5, text: 'c' }]);
+});
+
+test('a long break in the singing is a pause', () => {
+  assert.deepEqual(placeLines(['a', 'b'], heardAt(10, 40)).map((l) => l.text), ['a', '', 'b']);
+});
+
+test('a line that was not heard clearly is placed between its neighbours, not where the model guessed', () => {
+  const times = (...starts) => placeLines(starts.map(() => 'x'), heardAt(...starts)).filter((l) => l.text).map((l) => l.t);
+  assert.deepEqual(times(10, 14, -14.1, 22, 26), [10, 14, 18, 22, 26]);
+  assert.deepEqual(times(10, 14, 18, 22, -90), [10, 14, 18, 22, 26]);
+  assert.deepEqual(times(-0.5, 10, 14, 18), [6, 10, 14, 18]);
+  assert.deepEqual(times(-0.5, 2, 6, 10)[0], 0);
+});
+
+test('if most lines were not heard, these are the wrong words and get no times', () => {
+  assert.equal(placeLines(['a', 'b', 'c'], heardAt(10, -14, -18)), null);
+  assert.equal(placeLines(['한', '국', '어'], { starts: [null, null, null], ends: [null, null, null], scores: [null, null, null] }), null);
+  assert.equal(placeLines([], heardAt()), null);
 });
